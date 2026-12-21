@@ -1,15 +1,8 @@
 # Security policy
 
-## Reporting a problem
-
-Report a vulnerability privately through this repository's private reporting
-channel on the forge (for example the Security tab's "Report a vulnerability"
-where available) rather than in a public issue. Describe the impact and the
-steps to reproduce; leave working exploit details out of any public text.
-
 Never put secrets, tokens, or private host details in an issue, a commit, or
-a release artifact. If a secret was exposed, say so in the private report and
-rotate it; do not paste the secret itself.
+a release artifact. If a secret was exposed, report it privately and rotate it
+immediately; do not paste the secret itself.
 
 <!-- ccid:security:begin (rendered by ccid render; do not edit by hand) -->
 ## How dependencies and security fixes are handled

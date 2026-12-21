@@ -22,8 +22,8 @@ fn main() {
     match cli.command {
         Some(Command::Version) => println!("cair {}", cair::VERSION),
         None => {
-            // No subcommand yet: print help text to stderr is handled by clap for
-            // bad usage; running bare prints the version line like --version.
+            // No runtime subcommands yet: invalid usage is rejected by clap;
+            // bare invocation prints the version line like `--version`.
             println!("cair {}", cair::VERSION);
         }
     }
