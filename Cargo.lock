@@ -145,7 +145,7 @@ dependencies = [
 [[package]]
 name = "caiz"
 version = "0.1.0"
-source = "git+https://git.corbet.ch/corbet-ai/caiz.git?rev=11fb4bfca1711edf9e3fa6b5662f00720278c3a1#11fb4bfca1711edf9e3fa6b5662f00720278c3a1"
+source = "git+https://git.corbet.ch/corbet-ai/caiz.git?rev=775a742fc4b3bc6a98c9efd991fbeb652c92d9bc#775a742fc4b3bc6a98c9efd991fbeb652c92d9bc"
 dependencies = [
  "anyhow",
  "clap",

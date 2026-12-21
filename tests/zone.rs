@@ -20,3 +20,9 @@ fn repository_url_is_the_forge() {
         "https://git.corbet.ch/corbet-ai/cair.git"
     );
 }
+
+#[test]
+fn a_zone_written_as_a_table_is_refused() {
+    let text = "[[runtime]]\nid = \"r\"\ntitle = \"R\"\nbackend = \"b\"\nzone = { public = {} }\nendpoint = \"/run/r.sock\"\n";
+    assert!(toml::from_str::<cair::RuntimeCatalog>(text).is_err());
+}
