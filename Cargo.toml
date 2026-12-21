@@ -14,8 +14,8 @@ path = "src/bin/cair.rs"
 
 [dependencies]
 anyhow = "1.0.105"
-caiz = { git = "https://git.corbet.ch/corbet-ai/caiz.git", rev = "11fb4bfca1711edf9e3fa6b5662f00720278c3a1" }
-caiw = { git = "https://git.corbet.ch/corbet-ai/caiw.git", rev = "093b86c862332f4875ebce5881e08a4c2dd59d30" }
+caiz = { version = "0.1.0", git = "https://git.corbet.ch/corbet-ai/caiz.git", rev = "11fb4bfca1711edf9e3fa6b5662f00720278c3a1" }
+caiw = { version = "0.1.0", git = "https://git.corbet.ch/corbet-ai/caiw.git", rev = "093b86c862332f4875ebce5881e08a4c2dd59d30" }
 clap = { version = "4.6.10", features = ["derive"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
