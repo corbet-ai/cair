@@ -55,6 +55,7 @@ rustc -vV >&2
 cargo build --locked --release --target "$target"
 
 out="$CIDR_RELEASE_DIR/cair-v${CIDR_RELEASE_VERSION}-$target"
+mkdir -p "$CIDR_RELEASE_DIR"
 install -m 0755 "$CARGO_TARGET_DIR/$target/release/cair" "$out"
 # The release file must be a static binary that runs anywhere, and it must answer with the released version.
 file -b "$out" | grep -q 'static' || { echo "cair is not statically linked: $(file -b "$out")" >&2; exit 1; }
