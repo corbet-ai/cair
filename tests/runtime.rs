@@ -1,0 +1,192 @@
+use cair::runtime::{RuntimeDecl, Zone, effective_models_url, load_catalog};
+use std::io::Write;
+use std::process::Command;
+
+fn runtime_toml(id: &str, endpoint: &str) -> String {
+    format!(
+        "[[runtime]]\nid = \"{id}\"\ntitle = \"Runtime {id}\"\nbackend = \"llama.cpp\"\nzone = \"private\"\nendpoint = \"{endpoint}\"\n"
+    )
+}
+
+fn write_file(dir: &std::path::Path, name: &str, content: &str) {
+    let mut f = std::fs::File::create(dir.join(name)).expect("create fixture");
+    f.write_all(content.as_bytes()).expect("write fixture");
+}
+
+fn declared_decl(endpoint: &str) -> RuntimeDecl {
+    RuntimeDecl {
+        id: "local-llama-cpp".to_string(),
+        title: "Local llama.cpp".to_string(),
+        backend: "llama.cpp".to_string(),
+        zone: Zone::Private,
+        endpoint: endpoint.to_string(),
+        models_path: "/v1/models".to_string(),
+        health_path: "/health".to_string(),
+        timeout_secs: 600,
+        tools: false,
+        output: "text".to_string(),
+        note: String::new(),
+    }
+}
+
+#[test]
+fn loads_two_runtime_catalog_in_sorted_file_order() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    write_file(
+        dir.path(),
+        "b-second.toml",
+        &runtime_toml("second", "http://127.0.0.1:8081"),
+    );
+    write_file(
+        dir.path(),
+        "a-first.toml",
+        &runtime_toml("first", "http://127.0.0.1:8080"),
+    );
+    let catalog = load_catalog(dir.path()).expect("load catalog");
+    let ids: Vec<&str> = catalog.runtimes.iter().map(|d| d.id.as_str()).collect();
+    assert_eq!(ids, ["first", "second"]);
+    assert_eq!(catalog.runtimes[0].models_path, "/v1/models");
+    assert_eq!(catalog.runtimes[0].health_path, "/health");
+    assert_eq!(catalog.runtimes[0].timeout_secs, 600);
+}
+
+#[test]
+fn rejects_unknown_field() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut content = runtime_toml("one", "http://127.0.0.1:8080");
+    content.push_str("surprise = true\n");
+    write_file(dir.path(), "one.toml", &content);
+    assert!(load_catalog(dir.path()).is_err());
+}
+
+#[test]
+fn rejects_duplicate_id() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    write_file(
+        dir.path(),
+        "a.toml",
+        &runtime_toml("dup", "http://127.0.0.1:8080"),
+    );
+    write_file(
+        dir.path(),
+        "b.toml",
+        &runtime_toml("dup", "http://127.0.0.1:8081"),
+    );
+    let err = load_catalog(dir.path()).expect_err("duplicate id must fail");
+    assert!(format!("{err:#}").contains("duplicate"));
+}
+
+#[test]
+fn rejects_missing_endpoint() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    write_file(
+        dir.path(),
+        "one.toml",
+        "[[runtime]]\nid = \"one\"\ntitle = \"One\"\nbackend = \"llama.cpp\"\nzone = \"private\"\n",
+    );
+    assert!(load_catalog(dir.path()).is_err());
+}
+
+#[test]
+fn placeholder_loads_as_undeclared_but_validate_rejects() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    write_file(
+        dir.path(),
+        "one.toml",
+        &runtime_toml("one", "to be declared"),
+    );
+    let catalog = load_catalog(dir.path()).expect("placeholder retained for listing");
+    assert!(!cair::runtime::is_declared(&catalog.runtimes[0]));
+    assert!(cair::runtime::validate(&catalog.runtimes[0]).is_err());
+}
+
+#[test]
+fn rejects_zero_timeout() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut content = runtime_toml("one", "http://127.0.0.1:8080");
+    content.push_str("timeout_secs = 0\n");
+    write_file(dir.path(), "one.toml", &content);
+    assert!(load_catalog(dir.path()).is_err());
+}
+
+#[test]
+fn rejects_models_path_without_leading_slash() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut content = runtime_toml("one", "http://127.0.0.1:8080");
+    content.push_str("models_path = \"v1/models\"\n");
+    write_file(dir.path(), "one.toml", &content);
+    assert!(load_catalog(dir.path()).is_err());
+}
+
+#[test]
+fn effective_models_url_joining() {
+    assert_eq!(
+        effective_models_url(&declared_decl("http://127.0.0.1:8080")),
+        "http://127.0.0.1:8080/v1/models"
+    );
+    assert_eq!(
+        effective_models_url(&declared_decl("http://127.0.0.1:8080/")),
+        "http://127.0.0.1:8080/v1/models"
+    );
+    assert_eq!(
+        effective_models_url(&declared_decl("/run/cair.sock")),
+        "/run/cair.sock"
+    );
+}
+
+#[test]
+fn binary_runtimes_json_reports_declared() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    write_file(
+        dir.path(),
+        "one.toml",
+        &runtime_toml("one", "http://127.0.0.1:8080"),
+    );
+    let out = Command::new(env!("CARGO_BIN_EXE_cair"))
+        .arg("runtimes")
+        .arg("--dir")
+        .arg(dir.path())
+        .arg("--json")
+        .output()
+        .expect("run cair runtimes");
+    assert!(out.status.success(), "{out:?}");
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(text.contains("\"one\""), "{text}");
+    assert!(text.contains("llama.cpp"), "{text}");
+    assert!(text.contains("\"declared\": true"), "{text}");
+}
+
+#[test]
+fn binary_check_placeholder_fails_without_flag_and_passes_with_it() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    write_file(
+        dir.path(),
+        "one.toml",
+        &runtime_toml("one", "to be declared"),
+    );
+    let without = Command::new(env!("CARGO_BIN_EXE_cair"))
+        .arg("check")
+        .arg("--dir")
+        .arg(dir.path())
+        .output()
+        .expect("run cair check");
+    assert!(!without.status.success());
+    let with = Command::new(env!("CARGO_BIN_EXE_cair"))
+        .arg("check")
+        .arg("--dir")
+        .arg(dir.path())
+        .arg("--allow-undeclared")
+        .output()
+        .expect("run cair check --allow-undeclared");
+    assert!(with.status.success(), "{with:?}");
+}
+
+#[test]
+fn binary_version_still_prints() {
+    let out = Command::new(env!("CARGO_BIN_EXE_cair"))
+        .arg("--version")
+        .output()
+        .expect("run cair --version");
+    assert!(out.status.success());
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "cair 0.1.0");
+}

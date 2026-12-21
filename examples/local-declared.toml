@@ -1,0 +1,10 @@
+[[runtime]]
+id = "local-llama-cpp-declared"
+title = "Local llama.cpp server"
+backend = "llama.cpp"
+zone = "private"
+endpoint = "http://127.0.0.1:8080"
+note = "OpenAI-compatible local runtime; not runnable until endpoint and model id are declared"
+timeout_secs = 600
+tools = false
+output = "text"
