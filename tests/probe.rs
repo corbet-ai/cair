@@ -440,3 +440,23 @@ fn an_endpoint_with_userinfo_is_refused_and_never_sent() {
         "{reached:?}"
     );
 }
+
+#[test]
+fn no_refusal_quotes_what_stands_before_an_at_sign() {
+    for endpoint in [
+        "HTTP://someuser:not-a-real-value@host.invalid",
+        "ftp://someuser:not-a-real-value@host.invalid",
+        "someuser:not-a-real-value@host.invalid",
+        "HTTP://someuser:not-a-real value@host.invalid",
+    ] {
+        let dir = tempfile::TempDir::new().expect("tempdir");
+        let text = format!(
+            "[[runtime]]\nid = \"u\"\ntitle = \"U\"\nbackend = \"b\"\nzone = \"private\"\nendpoint = \"{endpoint}\"\n"
+        );
+        std::fs::write(dir.path().join("u.toml"), text).expect("write runtime");
+        let err = cair::runtime::load_catalog(dir.path()).expect_err("must not load");
+        let shown = format!("{err:#}");
+        assert!(!shown.contains("not-a-real"), "{shown}");
+        assert!(shown.contains("not shown"), "{shown}");
+    }
+}

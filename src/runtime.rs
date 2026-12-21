@@ -129,6 +129,12 @@ fn validate_decl(decl: &RuntimeDecl, allow_placeholder: bool) -> Result<()> {
         bail!("runtime `{}`: backend must not be empty", decl.id);
     }
     let endpoint = decl.endpoint.trim();
+    // Whatever stands before an `@` may be a password, in any spelling of a URL.
+    let quoted = if endpoint.contains('@') {
+        "(not shown: it holds `@`)".to_string()
+    } else {
+        format!("{endpoint:?}")
+    };
     if is_placeholder_endpoint(endpoint) {
         if !allow_placeholder {
             bail!(
@@ -152,7 +158,7 @@ fn validate_decl(decl: &RuntimeDecl, allow_placeholder: bool) -> Result<()> {
         );
     } else if endpoint.contains(char::is_whitespace) {
         bail!(
-            "runtime `{}`: endpoint {endpoint:?} is not a URL or socket path",
+            "runtime `{}`: endpoint {quoted} is not a URL or socket path",
             decl.id
         );
     } else {
@@ -171,12 +177,12 @@ fn validate_decl(decl: &RuntimeDecl, allow_placeholder: bool) -> Result<()> {
                         .unwrap_or(hostport)
                 };
                 if host.is_empty() {
-                    bail!("runtime `{}`: endpoint {endpoint:?} has no host", decl.id);
+                    bail!("runtime `{}`: endpoint {quoted} has no host", decl.id);
                 }
             }
             None => {
                 bail!(
-                    "runtime `{}`: endpoint {endpoint:?} is not an http(s) URL or socket path",
+                    "runtime `{}`: endpoint {quoted} is not an http(s) URL or socket path",
                     decl.id
                 )
             }
