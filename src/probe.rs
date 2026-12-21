@@ -1,13 +1,16 @@
 //! Read-only health and models probe for a declared runtime.
 //!
 //! The probe makes at most two HTTP GETs (health, then models) to an
-//! explicitly declared endpoint. It sends no credential, follows no
+//! explicitly declared endpoint, over TCP or over a unix socket. It sends no
+//! credential, follows no
 //! redirect to a different host, and never reports a response body. Any
 //! transport or shape mismatch is collapsed into a structured status: a
 //! failed or absent observation means unknown, never runnable.
 
-use crate::runtime::{RuntimeDecl, effective_health_url, effective_models_url, is_declared};
+use crate::runtime::{RuntimeDecl, effective_url, is_declared};
+use crate::socket;
 use serde::Serialize;
+use std::path::Path;
 use std::time::Duration;
 
 /// The maximum number of model ids returned by a successful probe.
@@ -25,9 +28,8 @@ pub enum ProbeStatus {
     /// empty). No network call was made.
     Undeclared,
     /// The endpoint could not be reached, answered in a way this probe
-    /// cannot use (including a redirect to a different host, a
-    /// non-OpenAI-compatible models payload, or a unix-socket runtime),
-    /// or the transport failed. Transport error detail is deliberately
+    /// cannot use (including a redirect to a different host or a
+    /// non-OpenAI-compatible models payload), or the transport failed. Transport error detail is deliberately
     /// dropped so callers never depend on free-text error strings.
     Unreachable,
     /// The endpoint answered with a non-2xx HTTP status.
@@ -83,14 +85,16 @@ fn effective_timeout(requested: Duration, decl: &RuntimeDecl) -> Duration {
     requested.min(Duration::from_secs(decl.timeout_secs))
 }
 
-fn build_agent(timeout: Duration) -> ureq::Agent {
-    let config = ureq::Agent::config_builder()
+/// The base URL requests over a unix socket name. The connection goes to the
+/// socket whatever this says.
+const SOCKET_BASE: &str = "http://localhost";
+
+fn agent_config(timeout: Duration) -> ureq::config::ConfigBuilder<ureq::typestate::AgentScope> {
+    ureq::Agent::config_builder()
         .timeout_global(Some(timeout))
         .http_status_as_error(false)
         // Do not follow redirects automatically: we enforce same-host below.
         .max_redirects(0)
-        .build();
-    config.into()
 }
 
 fn get_no_cross_host_redirect(
@@ -184,11 +188,9 @@ fn is_openai_models_shape(body: &str) -> bool {
 ///
 /// - [`ProbeStatus::Undeclared`] is returned without any network call when
 ///   [`crate::runtime::is_declared`] is false.
-/// - A unix-socket endpoint (`endpoint` starting with `/`) is reported as
-///   [`ProbeStatus::Unreachable`]: unix-socket runtimes are declared but
-///   not probed yet, and a declared-but-not-probed runtime must never read
-///   as `Ok`.
-/// - Otherwise the probe issues a GET to the health URL, then (on 2xx) a GET
+/// - A unix-socket endpoint (`endpoint` starting with `/`) is probed with the
+///   same requests over that socket; no proxy applies to it.
+/// - The probe issues a GET to the health URL, then (on 2xx) a GET
 ///   to the models URL. Both requests send `Accept: application/json` and no
 ///   credential. Redirects to a different host are refused as
 ///   `Unreachable`; a single same-host redirect is followed once.
@@ -206,18 +208,18 @@ pub fn probe(decl: &RuntimeDecl, timeout: Duration) -> ProbeStatus {
         return ProbeStatus::Undeclared;
     }
     let endpoint = decl.endpoint.trim();
-    if endpoint.starts_with('/') {
-        // unix-socket runtimes are declared but not probed yet.
-        return ProbeStatus::Unreachable;
-    }
-    if !(endpoint.starts_with("http://") || endpoint.starts_with("https://")) {
-        return ProbeStatus::Unreachable;
-    }
-
     let timeout = effective_timeout(timeout, decl);
-    let agent = build_agent(timeout);
+    // The agent that reaches the endpoint, and the base URL its requests name.
+    let (agent, base) = if endpoint.starts_with('/') {
+        let config = agent_config(timeout).proxy(None).build();
+        (socket::agent(Path::new(endpoint), config), SOCKET_BASE)
+    } else if endpoint.starts_with("http://") || endpoint.starts_with("https://") {
+        (agent_config(timeout).build().into(), endpoint)
+    } else {
+        return ProbeStatus::Unreachable;
+    };
 
-    let health_url = effective_health_url(decl);
+    let health_url = effective_url(base, &decl.health_path);
     let health_resp = match get_no_cross_host_redirect(&agent, &health_url) {
         Ok(r) => r,
         Err(()) => return ProbeStatus::Unreachable,
@@ -229,7 +231,7 @@ pub fn probe(decl: &RuntimeDecl, timeout: Duration) -> ProbeStatus {
         };
     }
 
-    let models_url = effective_models_url(decl);
+    let models_url = effective_url(base, &decl.models_path);
     let mut models_resp = match get_no_cross_host_redirect(&agent, &models_url) {
         Ok(r) => r,
         Err(()) => return ProbeStatus::Unreachable,
@@ -313,8 +315,8 @@ mod tests {
     }
 
     #[test]
-    fn socket_endpoint_is_unreachable_without_network() {
-        let d = decl("/run/cair.sock");
+    fn socket_with_no_listener_is_unreachable() {
+        let d = decl("/nonexistent/cair.sock");
         assert_eq!(probe(&d, Duration::from_secs(1)), ProbeStatus::Unreachable);
     }
 

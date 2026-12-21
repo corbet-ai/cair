@@ -82,7 +82,7 @@ pub fn is_declared(decl: &RuntimeDecl) -> bool {
     !endpoint.is_empty() && !is_placeholder_endpoint(endpoint)
 }
 
-fn effective_url(endpoint: &str, path: &str) -> String {
+pub(crate) fn effective_url(endpoint: &str, path: &str) -> String {
     let endpoint = endpoint.trim();
     if endpoint.starts_with('/') {
         return endpoint.to_string();

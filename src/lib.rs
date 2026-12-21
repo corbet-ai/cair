@@ -7,6 +7,7 @@
 
 pub mod probe;
 pub mod runtime;
+mod socket;
 
 pub use probe::{ProbeStatus, probe};
 pub use runtime::{

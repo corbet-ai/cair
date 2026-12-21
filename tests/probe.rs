@@ -302,9 +302,9 @@ fn placeholder_endpoint_makes_no_connection() {
 }
 
 #[test]
-fn socket_endpoint_makes_no_network() {
+fn socket_endpoint_makes_no_tcp_connection() {
     let stub = spawn_stub(vec![ResponseSpec::new(200, "{\"data\":[]}")]);
-    let d = decl("/run/cair.sock");
+    let d = decl("/nonexistent/cair.sock");
     let status = probe(&d, Duration::from_secs(1));
     assert_eq!(status, ProbeStatus::Unreachable);
     std::thread::sleep(Duration::from_millis(100));

@@ -82,16 +82,15 @@ cair probe --dir examples --json               # JSON array of {id, status}
 cair probe --dir DIR --runtime ID --timeout-secs N
 ```
 
-A unix-socket endpoint is reported as `unreachable` in this slice
-("declared but not probed yet") so a declared-but-not-probed runtime never
-reads as available.
+A unix-socket endpoint is probed the same way over that socket, with the same
+two requests. No proxy setting of the environment applies to it, and no
+redirect leaves the socket.
 
 ### Not here
 
 - no serving, launching or subprocesses
 - no chat/completions calls and no streaming
 - no auth and no credentials sent or stored
-- no unix-socket probing yet (declared socket endpoints report unreachable)
 - no hardware detection or back-end selection (that stays with `chws`;
   whether `chws`/`cmbd`/`ctts` sit beside `cair` is explicitly open)
 - no wiring into `cai` yet
