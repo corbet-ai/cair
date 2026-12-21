@@ -55,11 +55,34 @@ family data; `examples/local-declared.toml` is the same runtime with a
 declared loopback endpoint, so a directory holding only it passes
 `cair check` without the flag.
 
+## Probing
+
+`cair probe` is a read-only health and models probe. It sends no
+credential, follows no redirect to a different host, and never reports a
+response body. For a declared `http(s)` runtime it issues at most two GETs
+(`health_path`, then `models_path`) with `Accept: application/json`; it
+reports status as a structured enum (`undeclared`, `unreachable`,
+`http-<code>`, or `ok` with a sorted, deduplicated list of model ids
+capped at 64). An unreachable or undeclared runtime is never reported as
+available, and the command exits non-zero unless every probed runtime is
+`ok`.
+
+```sh
+cair probe --dir examples                      # placeholder -> undeclared, exits non-zero
+cair probe --dir examples --json               # JSON array of {id, status}
+cair probe --dir DIR --runtime ID --timeout-secs N
+```
+
+A unix-socket endpoint is reported as `unreachable` in this slice
+("declared but not probed yet") so a declared-but-not-probed runtime never
+reads as available.
+
 ### Not here
 
-- no probing of any live endpoint (no HTTP client in this crate)
 - no serving, launching or subprocesses
-- no model listing from a live runtime
+- no chat/completions calls and no streaming
+- no auth and no credentials sent or stored
+- no unix-socket probing yet (declared socket endpoints report unreachable)
 - no hardware detection or back-end selection (that stays with `chws`;
   whether `chws`/`cmbd`/`ctts` sit beside `cair` is explicitly open)
 - no wiring into `cai` yet

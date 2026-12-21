@@ -1,8 +1,10 @@
 use anyhow::{Context, Result, bail};
+use cair::probe::{ProbeStatus, probe};
 use cair::runtime::{is_declared, load_catalog, validate, validate_allowing_undeclared};
 use clap::{Parser, Subcommand};
 use std::path::PathBuf;
 use std::process::ExitCode;
+use std::time::Duration;
 
 #[derive(Parser)]
 #[command(
@@ -44,6 +46,34 @@ enum Command {
         #[arg(long)]
         allow_undeclared: bool,
     },
+    /// Probe declared runtimes for health and listed models (read-only).
+    ///
+    /// The probe is read-only, sends no credential, and an unreachable or
+    /// undeclared runtime is never reported as available. Exit 0 only when
+    /// every probed runtime answers OK.
+    Probe {
+        /// Directory holding runtime declaration files.
+        #[arg(long)]
+        dir: PathBuf,
+        /// Probe only this runtime id (default: every runtime in the catalog).
+        #[arg(long)]
+        runtime: Option<String>,
+        /// Request timeout in seconds (defaults to each declaration's timeout_secs).
+        #[arg(long)]
+        timeout_secs: Option<u64>,
+        /// Print a JSON array instead of tab-separated lines.
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+fn probe_status_kind(status: &ProbeStatus) -> String {
+    match status {
+        ProbeStatus::Undeclared => "undeclared".to_string(),
+        ProbeStatus::Unreachable => "unreachable".to_string(),
+        ProbeStatus::HttpError { status } => format!("http-{status}"),
+        ProbeStatus::Ok { models } => format!("ok: {} model(s)", models.len()),
+    }
 }
 
 fn run() -> Result<()> {
@@ -116,6 +146,47 @@ fn run() -> Result<()> {
                 );
             } else {
                 println!("ok: {} runtime(s)", catalog.runtimes.len());
+            }
+        }
+        Some(Command::Probe {
+            dir,
+            runtime,
+            timeout_secs,
+            json,
+        }) => {
+            let catalog = load_catalog(&dir)?;
+            let targets: Vec<_> = if let Some(ref id) = runtime {
+                let Some(decl) = catalog.runtimes.iter().find(|d| d.id == *id) else {
+                    bail!("unknown runtime id `{id}`");
+                };
+                vec![decl.clone()]
+            } else {
+                catalog.runtimes.clone()
+            };
+
+            let mut results: Vec<serde_json::Value> = Vec::new();
+            let mut all_ok = true;
+            for decl in &targets {
+                let timeout = Duration::from_secs(timeout_secs.unwrap_or(decl.timeout_secs));
+                let status = probe(decl, timeout);
+                let ok = matches!(status, ProbeStatus::Ok { .. });
+                if !ok {
+                    all_ok = false;
+                }
+                if json {
+                    results.push(serde_json::json!({
+                        "id": decl.id,
+                        "status": status,
+                    }));
+                } else {
+                    println!("{}\t{}", decl.id, probe_status_kind(&status));
+                }
+            }
+            if json {
+                println!("{}", serde_json::to_string_pretty(&results)?);
+            }
+            if !all_ok {
+                bail!("one or more runtimes are not available");
             }
         }
         None => {

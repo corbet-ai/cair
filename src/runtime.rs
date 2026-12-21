@@ -101,18 +101,28 @@ pub fn is_declared(decl: &RuntimeDecl) -> bool {
     !endpoint.is_empty() && !is_placeholder_endpoint(endpoint)
 }
 
+fn effective_url(endpoint: &str, path: &str) -> String {
+    if endpoint.starts_with('/') {
+        return endpoint.to_string();
+    }
+    let base = endpoint.trim_end_matches('/');
+    if path.starts_with('/') {
+        format!("{base}{path}")
+    } else {
+        format!("{base}/{path}")
+    }
+}
+
+/// The health URL for a declaration: endpoint plus `health_path`, joined
+/// without doubling the slash. Socket endpoints are returned unchanged.
+pub fn effective_health_url(decl: &RuntimeDecl) -> String {
+    effective_url(&decl.endpoint, &decl.health_path)
+}
+
 /// The models URL for a declaration: endpoint plus `models_path`, joined
 /// without doubling the slash. Socket endpoints are returned unchanged.
 pub fn effective_models_url(decl: &RuntimeDecl) -> String {
-    if decl.endpoint.starts_with('/') {
-        return decl.endpoint.clone();
-    }
-    let base = decl.endpoint.trim_end_matches('/');
-    if decl.models_path.starts_with('/') {
-        format!("{base}{}", decl.models_path)
-    } else {
-        format!("{base}/{}", decl.models_path)
-    }
+    effective_url(&decl.endpoint, &decl.models_path)
 }
 
 fn validate_decl(decl: &RuntimeDecl, allow_placeholder: bool) -> Result<()> {
