@@ -11,6 +11,9 @@ use serde::Deserialize;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
+/// Where a runtime runs, as a trust zone: the family's zone type, owned by `caiz`.
+pub use caiz::Zone;
+
 /// The placeholder endpoint meaning "not declared yet".
 pub const PLACEHOLDER_ENDPOINT: &str = "to be declared";
 
@@ -28,32 +31,6 @@ fn default_timeout_secs() -> u64 {
 
 fn default_output() -> String {
     "text".to_string()
-}
-
-/// Where a runtime runs, as a trust zone. Serialised kebab-case.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum Zone {
-    Public,
-    Private,
-    Confidential,
-}
-
-impl Zone {
-    /// The kebab-case name of this zone.
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            Zone::Public => "public",
-            Zone::Private => "private",
-            Zone::Confidential => "confidential",
-        }
-    }
-}
-
-impl std::fmt::Display for Zone {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(self.as_str())
-    }
 }
 
 /// One runtime declaration, as written in a `[[runtime]]` entry.

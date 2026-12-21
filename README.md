@@ -26,7 +26,7 @@ order and duplicate ids are an error.
 | `id` | kebab-case identifier, unique in the catalog | — required |
 | `title` | human-readable name | — required |
 | `backend` | back end name as data, e.g. `llama.cpp`, `vllm` | — required |
-| `zone` | `public`, `private` or `confidential` | — required |
+| `zone` | `public`, `private` or `confidential`, the zone type of [`caiz`](https://git.corbet.ch/corbet-ai/caiz) | — required |
 | `endpoint` | `http://`/`https://` base URL with a host, or an absolute unix-socket path | — required |
 | `models_path` | models path under the endpoint | `"/v1/models"` |
 | `health_path` | health path under the endpoint | `"/health"` |

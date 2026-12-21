@@ -109,12 +109,25 @@ name = "cair"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "caiz",
  "clap",
  "serde",
  "serde_json",
  "tempfile",
  "toml",
  "ureq",
+]
+
+[[package]]
+name = "caiz"
+version = "0.1.0"
+source = "git+https://git.corbet.ch/corbet-ai/caiz.git?rev=11fb4bfca1711edf9e3fa6b5662f00720278c3a1#11fb4bfca1711edf9e3fa6b5662f00720278c3a1"
+dependencies = [
+ "anyhow",
+ "clap",
+ "serde",
+ "serde_json",
+ "toml",
 ]
 
 [[package]]
