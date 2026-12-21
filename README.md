@@ -113,3 +113,8 @@ The release artifact is `cair-v<version>-x86_64-unknown-linux-musl`
 (for version 0.1.0: `cair-v0.1.0-x86_64-unknown-linux-musl`), a static
 x86_64 Linux binary built by `.ci/cair-release-build.sh` under cidr's release
 flow (see `.ci/release.toml`).
+
+## Licence
+
+LGPL-3.0-only WITH LGPL-3.0-linking-exception. See `LICENSE` and
+`LICENSES/`.
