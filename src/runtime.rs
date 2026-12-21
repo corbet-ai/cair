@@ -127,6 +127,12 @@ fn validate_decl(decl: &RuntimeDecl, allow_placeholder: bool) -> Result<()> {
         }
     } else if endpoint.starts_with('/') {
         // Absolute unix-socket path: shape only, never contacted here.
+        if endpoint.contains('\0') {
+            bail!(
+                "runtime `{}`: endpoint {endpoint:?} holds a NUL, which no socket path can",
+                decl.id
+            );
+        }
     } else if endpoint.contains(char::is_whitespace) {
         bail!(
             "runtime `{}`: endpoint {endpoint:?} is not a URL or socket path",

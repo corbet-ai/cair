@@ -223,3 +223,46 @@ fn the_binary_probes_a_socket_and_no_proxy_applies_to_it() {
         ["GET /health HTTP/1.1", "GET /v1/models HTTP/1.1"]
     );
 }
+
+#[test]
+fn a_socket_probe_names_no_host_that_has_to_be_looked_up() {
+    let dir = TempDir::new().unwrap();
+    let path = dir.path().join("r.sock");
+    let heads = serve(&path, vec![ok("{}"), ok(r#"{"data":[]}"#)]);
+    let decl = write_runtime(dir.path(), &path, "");
+
+    assert_eq!(probe(&decl, Duration::from_secs(2)), models_ok(&[]));
+
+    // ureq resolves the URL's host before it connects: only an address
+    // literal keeps the probe off the hosts file and DNS.
+    for head in heads.try_iter() {
+        assert!(
+            head.to_ascii_lowercase()
+                .contains("\r\nhost: 127.0.0.1\r\n"),
+            "{head}"
+        );
+    }
+}
+
+#[test]
+fn a_socket_path_with_a_nul_is_refused_not_cut_short() {
+    let dir = TempDir::new().unwrap();
+    let path = dir.path().join("good.sock");
+    let _heads = serve(&path, vec![ok("{}"), ok(r#"{"data":[]}"#)]);
+
+    let text = format!(
+        "[[runtime]]\nid = \"sock\"\ntitle = \"Sock\"\nbackend = \"b\"\nzone = \"private\"\nendpoint = \"{}\\u0000/other\"\n",
+        path.display()
+    );
+    std::fs::write(dir.path().join("sock.toml"), text).expect("write runtime");
+    let err = load_catalog(dir.path()).expect_err("a NUL must not load");
+    assert!(format!("{err:#}").contains("NUL"), "{err:#}");
+
+    // A declaration built in code is not probed on the path before the NUL.
+    let mut decl = write_runtime(dir.path(), &path, "");
+    decl.endpoint.push_str("\0/other");
+    assert_eq!(
+        probe(&decl, Duration::from_secs(1)),
+        ProbeStatus::Unreachable
+    );
+}

@@ -86,8 +86,9 @@ fn effective_timeout(requested: Duration, decl: &RuntimeDecl) -> Duration {
 }
 
 /// The base URL requests over a unix socket name. The connection goes to the
-/// socket whatever this says.
-const SOCKET_BASE: &str = "http://localhost";
+/// socket whatever this says, but `ureq` resolves the host first: an address
+/// literal, so that nothing is looked up.
+const SOCKET_BASE: &str = "http://127.0.0.1";
 
 fn agent_config(timeout: Duration) -> ureq::config::ConfigBuilder<ureq::typestate::AgentScope> {
     ureq::Agent::config_builder()

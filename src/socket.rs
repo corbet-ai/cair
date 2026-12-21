@@ -49,6 +49,9 @@ impl<In: Transport> Connector<In> for SocketConnector {
         details: &ConnectionDetails,
         _chained: Option<In>,
     ) -> Result<Option<Self::Out>, Error> {
+        // `socket2` takes a path with a NUL and connects to the part before
+        // it; `std` refuses one.
+        std::os::unix::net::SocketAddr::from_pathname(&self.path)?;
         let socket = Socket::new(Domain::UNIX, Type::STREAM, None)?;
         // On a socket whose accept queue is full, connect waits; the send
         // timeout bounds that wait. `std` cannot set it before connecting.
