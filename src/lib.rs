@@ -10,8 +10,8 @@ pub mod runtime;
 
 pub use probe::{ProbeStatus, probe};
 pub use runtime::{
-    RuntimeCatalog, RuntimeDecl, effective_health_url, effective_models_url, is_declared,
-    load_catalog,
+    RuntimeCatalog, RuntimeDecl, check_weights, effective_health_url, effective_models_url,
+    is_declared, load_catalog,
 };
 
 /// The crate version, from `Cargo.toml`.

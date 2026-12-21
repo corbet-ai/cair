@@ -1,6 +1,6 @@
 use anyhow::{Context, Result, bail};
 use cair::probe::{ProbeStatus, probe};
-use cair::runtime::{is_declared, load_catalog, validate_allowing_undeclared};
+use cair::runtime::{check_weights, is_declared, load_catalog, validate_allowing_undeclared};
 use clap::{Parser, Subcommand};
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -45,6 +45,9 @@ enum Command {
         /// Accept declarations whose endpoint is not declared yet.
         #[arg(long)]
         allow_undeclared: bool,
+        /// Weight store (as `caiw --store`) to check each `weights_id` against.
+        #[arg(long)]
+        store: Option<PathBuf>,
     },
     /// Probe declared runtimes for health and listed models (read-only).
     ///
@@ -113,6 +116,7 @@ fn run() -> Result<()> {
             dir,
             json,
             allow_undeclared,
+            store,
         }) => {
             let catalog =
                 load_catalog(&dir).with_context(|| format!("checking `{}`", dir.display()))?;
@@ -121,6 +125,13 @@ fn run() -> Result<()> {
                 validate_allowing_undeclared(d).with_context(|| {
                     format!("invalid runtime `{}` in `{}`", d.id, dir.display())
                 })?;
+                match &store {
+                    Some(store) => check_weights(d, store)?,
+                    None if d.weights_id.is_some() => {
+                        eprintln!("weights not checked (no --store): {}", d.id);
+                    }
+                    None => {}
+                }
                 if !is_declared(d) {
                     if allow_undeclared {
                         eprintln!("undeclared: {}", d.id);

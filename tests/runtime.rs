@@ -26,6 +26,7 @@ fn declared_decl(endpoint: &str) -> RuntimeDecl {
         tools: false,
         output: "text".to_string(),
         note: String::new(),
+        weights_id: None,
     }
 }
 

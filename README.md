@@ -34,6 +34,7 @@ order and duplicate ids are an error.
 | `tools` | whether the runtime offers tools | `false` |
 | `output` | output kind | `"text"` |
 | `note` | free-form note | `""` |
+| `weights_id` | id of the [`caiw`](https://git.corbet.ch/corbet-ai/caiw) weight set this runtime serves, `[a-z0-9_-]+` | none |
 
 Unknown fields are load errors. Endpoints are URLs or socket paths, never
 keys or other secrets.
@@ -55,6 +56,13 @@ cair check --dir examples --allow-undeclared   # ok: 2 runtime(s)
 family data; `examples/local-declared.toml` is the same runtime with a
 declared loopback endpoint, so a directory holding only it passes
 `cair check` without the flag.
+
+**Weight sets.** A declaration may name the weight set it serves in
+`weights_id`. `cair check --store DIR` loads `DIR/<weights_id>/weights.toml`
+by `caiw`'s own rules and fails if it is missing, invalid or declares another
+id. It reads the manifest only; `caiw check --store DIR` verifies the payload
+bytes. Without `--store` the reference is not looked up, and `check` says so on
+stderr (`weights not checked (no --store): <runtime id>`).
 
 ## Probing
 

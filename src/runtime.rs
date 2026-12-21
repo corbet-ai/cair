@@ -7,6 +7,7 @@
 //! listed as undeclared) but rejected by [`validate`].
 
 use anyhow::{Context, Result, bail};
+use caiw::manifest::WeightSet;
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -58,6 +59,9 @@ pub struct RuntimeDecl {
     pub output: String,
     #[serde(default)]
     pub note: String,
+    /// The weight set this runtime serves: the set id `caiw` declares it under.
+    #[serde(default)]
+    pub weights_id: Option<String>,
 }
 
 /// A catalog of runtime declarations (toml shape: `[[runtime]]` entries).
@@ -159,6 +163,19 @@ fn validate_decl(decl: &RuntimeDecl, allow_placeholder: bool) -> Result<()> {
             }
         }
     }
+    if let Some(id) = &decl.weights_id {
+        // `caiw`'s set id shape; it also keeps the id from naming a path.
+        let shaped = !id.is_empty()
+            && id
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_' || b == b'-');
+        if !shaped {
+            bail!(
+                "runtime `{}`: weights_id {id:?} is not a weight set id ([a-z0-9_-]+)",
+                decl.id
+            );
+        }
+    }
     if decl.timeout_secs == 0 {
         bail!("runtime `{}`: timeout_secs must be > 0", decl.id);
     }
@@ -189,6 +206,24 @@ pub fn validate(decl: &RuntimeDecl) -> Result<()> {
 /// other rule). Used by `cair check --allow-undeclared`.
 pub fn validate_allowing_undeclared(decl: &RuntimeDecl) -> Result<()> {
     validate_decl(decl, true)
+}
+
+/// Check the weight set `decl` names against the store at `store`, by `caiw`'s
+/// own rules: `<store>/<weights_id>/weights.toml` loads and declares that id.
+/// Payload bytes are not read; `caiw check` verifies them. A declaration that
+/// names no set passes.
+pub fn check_weights(decl: &RuntimeDecl, store: &Path) -> Result<()> {
+    validate_decl(decl, true)?;
+    if let Some(id) = &decl.weights_id {
+        WeightSet::load(&store.join(id)).with_context(|| {
+            format!(
+                "runtime `{}`: weights_id `{id}` in store `{}`",
+                decl.id,
+                store.display()
+            )
+        })?;
+    }
+    Ok(())
 }
 
 /// Load every `*.toml` runtime declaration in `dir`, in sorted filename
@@ -259,6 +294,7 @@ mod tests {
             tools: false,
             output: "text".to_string(),
             note: String::new(),
+            weights_id: None,
         }
     }
 
