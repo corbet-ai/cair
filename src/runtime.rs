@@ -102,6 +102,7 @@ pub fn is_declared(decl: &RuntimeDecl) -> bool {
 }
 
 fn effective_url(endpoint: &str, path: &str) -> String {
+    let endpoint = endpoint.trim();
     if endpoint.starts_with('/') {
         return endpoint.to_string();
     }
@@ -156,7 +157,19 @@ fn validate_decl(decl: &RuntimeDecl, allow_placeholder: bool) -> Result<()> {
             .or_else(|| endpoint.strip_prefix("https://"));
         match rest {
             Some(rest) => {
-                let host = rest.split('/').next().unwrap_or_default();
+                let authority = rest.split('/').next().unwrap_or_default();
+                let hostport = authority
+                    .rsplit_once('@')
+                    .map(|(_, host)| host)
+                    .unwrap_or(authority);
+                let host = if let Some(bracketed) = hostport.strip_prefix('[') {
+                    bracketed.split(']').next().unwrap_or_default()
+                } else {
+                    hostport
+                        .rsplit_once(':')
+                        .map(|(h, _)| h)
+                        .unwrap_or(hostport)
+                };
                 if host.is_empty() {
                     bail!("runtime `{}`: endpoint {endpoint:?} has no host", decl.id);
                 }
@@ -285,6 +298,12 @@ mod tests {
     }
 
     #[test]
+    fn models_url_trims_endpoint_whitespace() {
+        let d = decl("  http://127.0.0.1:8080/  ");
+        assert_eq!(effective_models_url(&d), "http://127.0.0.1:8080/v1/models");
+    }
+
+    #[test]
     fn models_url_returns_socket_path_unchanged() {
         let d = decl("/run/user/1000/cair.sock");
         assert_eq!(effective_models_url(&d), "/run/user/1000/cair.sock");
@@ -307,5 +326,12 @@ mod tests {
         assert!(msg.contains("not declared"), "{msg}");
         validate(&decl("http://127.0.0.1:8080")).expect("declared endpoint validates");
         validate(&decl("/run/cair.sock")).expect("socket endpoint validates");
+    }
+
+    #[test]
+    fn validate_rejects_hostless_http_endpoint() {
+        let err = validate(&decl("http://:8080")).expect_err("hostless endpoint must fail");
+        let msg = format!("{err:#}");
+        assert!(msg.contains("has no host"), "{msg}");
     }
 }

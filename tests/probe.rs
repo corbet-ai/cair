@@ -27,20 +27,46 @@ fn decl(endpoint: &str) -> RuntimeDecl {
 struct ResponseSpec {
     status: u16,
     body: String,
+    location: Option<String>,
+}
+
+impl ResponseSpec {
+    fn new(status: u16, body: impl Into<String>) -> Self {
+        Self {
+            status,
+            body: body.into(),
+            location: None,
+        }
+    }
+
+    fn redirect(status: u16, location: impl Into<String>) -> Self {
+        Self {
+            status,
+            body: String::new(),
+            location: Some(location.into()),
+        }
+    }
 }
 
 fn http_response(spec: &ResponseSpec) -> Vec<u8> {
     let reason = match spec.status {
         200 => "OK",
+        302 => "Found",
         404 => "Not Found",
         503 => "Service Unavailable",
         _ => "Status",
     };
     let body = spec.body.as_bytes();
+    let location = spec
+        .location
+        .as_ref()
+        .map(|v| format!("Location: {v}\r\n"))
+        .unwrap_or_default();
     let header = format!(
-        "HTTP/1.1 {} {}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+        "HTTP/1.1 {} {}\r\nContent-Type: application/json\r\n{}Content-Length: {}\r\nConnection: close\r\n\r\n",
         spec.status,
         reason,
+        location,
         body.len()
     );
     let mut out = header.into_bytes();
@@ -131,10 +157,7 @@ fn spawn_stub(responses: Vec<ResponseSpec>) -> Stub {
                         let spec = {
                             let mut guard = responses.lock().expect("lock responses");
                             if guard.is_empty() {
-                                ResponseSpec {
-                                    status: 500,
-                                    body: "{\"error\":\"no more responses\"}".to_string(),
-                                }
+                                ResponseSpec::new(500, "{\"error\":\"no more responses\"}")
                             } else {
                                 guard.remove(0)
                             }
@@ -167,15 +190,11 @@ fn spawn_stub(responses: Vec<ResponseSpec>) -> Stub {
 #[test]
 fn health_ok_models_sorted_deduped() {
     let stub = spawn_stub(vec![
-        ResponseSpec {
-            status: 200,
-            body: "{\"status\":\"ok\"}".to_string(),
-        },
-        ResponseSpec {
-            status: 200,
-            body: "{\"data\":[{\"id\":\"m2\",\"x\":1},{\"id\":\"m1\"},{\"id\":\"m1\"}]}"
-                .to_string(),
-        },
+        ResponseSpec::new(200, "{\"status\":\"ok\"}"),
+        ResponseSpec::new(
+            200,
+            "{\"data\":[{\"id\":\"m2\",\"x\":1},{\"id\":\"m1\"},{\"id\":\"m1\"}]}",
+        ),
     ]);
     let status = probe(&decl(stub.base()), Duration::from_secs(2));
     assert_eq!(
@@ -191,14 +210,8 @@ fn health_ok_models_sorted_deduped() {
 #[test]
 fn health_ok_but_models_not_openai_shape_is_unreachable() {
     let stub = spawn_stub(vec![
-        ResponseSpec {
-            status: 200,
-            body: "{\"status\":\"ok\"}".to_string(),
-        },
-        ResponseSpec {
-            status: 200,
-            body: "{\"nope\":true}".to_string(),
-        },
+        ResponseSpec::new(200, "{\"status\":\"ok\"}"),
+        ResponseSpec::new(200, "{\"nope\":true}"),
     ]);
     let status = probe(&decl(stub.base()), Duration::from_secs(2));
     assert_eq!(status, ProbeStatus::Unreachable);
@@ -208,14 +221,55 @@ fn health_ok_but_models_not_openai_shape_is_unreachable() {
 
 #[test]
 fn health_503_is_http_error() {
-    let stub = spawn_stub(vec![ResponseSpec {
-        status: 503,
-        body: "{\"status\":\"down\"}".to_string(),
-    }]);
+    let stub = spawn_stub(vec![ResponseSpec::new(503, "{\"status\":\"down\"}")]);
     let status = probe(&decl(stub.base()), Duration::from_secs(2));
     assert_eq!(status, ProbeStatus::HttpError { status: 503 });
     std::thread::sleep(Duration::from_millis(50));
     assert_eq!(stub.count(), 1);
+}
+
+#[test]
+fn models_500_after_healthy_health_is_http_error() {
+    let stub = spawn_stub(vec![
+        ResponseSpec::new(200, "{\"status\":\"ok\"}"),
+        ResponseSpec::new(500, "{\"error\":\"boom\"}"),
+    ]);
+    let status = probe(&decl(stub.base()), Duration::from_secs(2));
+    assert_eq!(status, ProbeStatus::HttpError { status: 500 });
+    std::thread::sleep(Duration::from_millis(50));
+    assert_eq!(stub.count(), 2);
+}
+
+#[test]
+fn redirect_to_different_host_is_rejected() {
+    let stub = spawn_stub(vec![ResponseSpec::redirect(
+        302,
+        "http://127.0.0.1:9/other",
+    )]);
+    let status = probe(&decl(stub.base()), Duration::from_secs(2));
+    assert_eq!(status, ProbeStatus::Unreachable);
+    std::thread::sleep(Duration::from_millis(50));
+    assert_eq!(stub.count(), 1, "cross-host redirect must not be followed");
+}
+
+#[test]
+fn same_host_relative_redirect_is_followed_once() {
+    // Health responds with a same-host relative redirect; the next response
+    // is the real health 200, then models 200.
+    let stub = spawn_stub(vec![
+        ResponseSpec::redirect(302, "/healthz"),
+        ResponseSpec::new(200, "{\"status\":\"ok\"}"),
+        ResponseSpec::new(200, "{\"data\":[{\"id\":\"m1\"}]}"),
+    ]);
+    let status = probe(&decl(stub.base()), Duration::from_secs(2));
+    assert_eq!(
+        status,
+        ProbeStatus::Ok {
+            models: vec!["m1".to_string()]
+        }
+    );
+    std::thread::sleep(Duration::from_millis(50));
+    assert_eq!(stub.count(), 3);
 }
 
 #[test]
@@ -230,10 +284,7 @@ fn connection_refused_is_unreachable() {
 
 #[test]
 fn placeholder_endpoint_makes_no_connection() {
-    let stub = spawn_stub(vec![ResponseSpec {
-        status: 200,
-        body: "{\"data\":[]}".to_string(),
-    }]);
+    let stub = spawn_stub(vec![ResponseSpec::new(200, "{\"data\":[]}")]);
     // Use a declaration whose endpoint is the placeholder; the stub base is
     // irrelevant but proves we can count connections against a live listener.
     let mut d = decl("to be declared");
@@ -251,10 +302,7 @@ fn placeholder_endpoint_makes_no_connection() {
 
 #[test]
 fn socket_endpoint_makes_no_network() {
-    let stub = spawn_stub(vec![ResponseSpec {
-        status: 200,
-        body: "{\"data\":[]}".to_string(),
-    }]);
+    let stub = spawn_stub(vec![ResponseSpec::new(200, "{\"data\":[]}")]);
     let d = decl("/run/cair.sock");
     let status = probe(&d, Duration::from_secs(1));
     assert_eq!(status, ProbeStatus::Unreachable);
@@ -269,14 +317,11 @@ fn socket_endpoint_makes_no_network() {
 #[test]
 fn binary_probe_json_reports_sorted_models_and_exits_zero() {
     let stub = spawn_stub(vec![
-        ResponseSpec {
-            status: 200,
-            body: "{\"status\":\"ok\"}".to_string(),
-        },
-        ResponseSpec {
-            status: 200,
-            body: "{\"data\":[{\"id\":\"m2\"},{\"id\":\"m1\"},{\"id\":\"m1\"}]}".to_string(),
-        },
+        ResponseSpec::new(200, "{\"status\":\"ok\"}"),
+        ResponseSpec::new(
+            200,
+            "{\"data\":[{\"id\":\"m2\"},{\"id\":\"m1\"},{\"id\":\"m1\"}]}",
+        ),
     ]);
 
     let dir = tempfile::tempdir().expect("tempdir");
@@ -312,13 +357,17 @@ fn binary_probe_json_reports_sorted_models_and_exits_zero() {
 
 #[test]
 fn binary_probe_placeholder_is_nonzero_and_reports_undeclared() {
-    // Use the repo's shipped example placeholder fixture.
+    // Use the repo's shipped example placeholder fixture, but select only the
+    // placeholder runtime so the test never contacts the declared loopback
+    // endpoint in examples/local-declared.toml.
     let manifest_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let examples = manifest_dir.join("examples");
     let out = std::process::Command::new(env!("CARGO_BIN_EXE_cair"))
         .arg("probe")
         .arg("--dir")
         .arg(&examples)
+        .arg("--runtime")
+        .arg("local-llama-cpp")
         .arg("--json")
         .output()
         .expect("run cair probe");
@@ -327,14 +376,15 @@ fn binary_probe_placeholder_is_nonzero_and_reports_undeclared() {
         "placeholder probe must exit non-zero: {out:?}"
     );
     let text = String::from_utf8_lossy(&out.stdout);
-    assert!(
-        text.contains("\"undeclared\""),
-        "output must report undeclared: {text}"
+    let value: serde_json::Value = serde_json::from_str(&text).expect("json output");
+    let arr = value.as_array().expect("array");
+    assert_eq!(
+        arr.len(),
+        1,
+        "only the selected runtime must be probed: {text}"
     );
-    assert!(
-        text.contains("local-llama-cpp"),
-        "output must name the runtime: {text}"
-    );
+    assert_eq!(arr[0]["id"], "local-llama-cpp");
+    assert_eq!(arr[0]["status"]["kind"], "undeclared");
 }
 
 #[test]

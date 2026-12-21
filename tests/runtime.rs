@@ -171,6 +171,12 @@ fn binary_check_placeholder_fails_without_flag_and_passes_with_it() {
         .output()
         .expect("run cair check");
     assert!(!without.status.success());
+    let without_out = String::from_utf8_lossy(&without.stdout);
+    assert!(
+        without_out.contains("undeclared: one"),
+        "stdout must report undeclared id: stdout={without_out:?} stderr={:?}",
+        String::from_utf8_lossy(&without.stderr)
+    );
     let with = Command::new(env!("CARGO_BIN_EXE_cair"))
         .arg("check")
         .arg("--dir")
@@ -179,6 +185,31 @@ fn binary_check_placeholder_fails_without_flag_and_passes_with_it() {
         .output()
         .expect("run cair check --allow-undeclared");
     assert!(with.status.success(), "{with:?}");
+}
+
+#[test]
+fn binary_check_reports_all_undeclared_runtimes() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    write_file(
+        dir.path(),
+        "a.toml",
+        &runtime_toml("first", "to be declared"),
+    );
+    write_file(
+        dir.path(),
+        "b.toml",
+        &runtime_toml("second", "to be declared"),
+    );
+    let out = Command::new(env!("CARGO_BIN_EXE_cair"))
+        .arg("check")
+        .arg("--dir")
+        .arg(dir.path())
+        .output()
+        .expect("run cair check");
+    assert!(!out.status.success(), "undeclared catalog must fail");
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(stdout.contains("undeclared: first"), "stdout={stdout:?}");
+    assert!(stdout.contains("undeclared: second"), "stdout={stdout:?}");
 }
 
 #[test]

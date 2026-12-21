@@ -1,6 +1,6 @@
 use anyhow::{Context, Result, bail};
 use cair::probe::{ProbeStatus, probe};
-use cair::runtime::{is_declared, load_catalog, validate, validate_allowing_undeclared};
+use cair::runtime::{is_declared, load_catalog, validate_allowing_undeclared};
 use clap::{Parser, Subcommand};
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -118,15 +118,9 @@ fn run() -> Result<()> {
                 load_catalog(&dir).with_context(|| format!("checking `{}`", dir.display()))?;
             let mut failed = false;
             for d in &catalog.runtimes {
-                if allow_undeclared {
-                    validate_allowing_undeclared(d).with_context(|| {
-                        format!("invalid runtime `{}` in `{}`", d.id, dir.display())
-                    })?;
-                } else {
-                    validate(d).with_context(|| {
-                        format!("invalid runtime `{}` in `{}`", d.id, dir.display())
-                    })?;
-                }
+                validate_allowing_undeclared(d).with_context(|| {
+                    format!("invalid runtime `{}` in `{}`", d.id, dir.display())
+                })?;
                 if !is_declared(d) {
                     if allow_undeclared {
                         eprintln!("undeclared: {}", d.id);

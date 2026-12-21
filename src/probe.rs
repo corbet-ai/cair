@@ -45,30 +45,38 @@ pub enum ProbeStatus {
 }
 
 fn same_host(origin: &str, location: &str) -> bool {
-    let Some(origin_host) = host_port(origin) else {
+    let Some((origin_scheme, origin_host)) = scheme_host_port(origin) else {
         return false;
     };
-    // A single-slash relative redirect stays on the same host. Scheme-relative
-    // (`//host/...`) is not treated as same-host.
+    // A single-slash relative redirect stays on the same host and scheme.
+    // Scheme-relative (`//host/...`) is not treated as same-host.
     if location.starts_with('/') && !location.starts_with("//") {
         return true;
     }
-    let Some(location_host) = host_port(location) else {
+    let Some((location_scheme, location_host)) = scheme_host_port(location) else {
         // An unparseable absolute-looking location is treated as cross-host.
         return false;
     };
-    origin_host.eq_ignore_ascii_case(&location_host)
+    origin_scheme.eq_ignore_ascii_case(&location_scheme)
+        && origin_host.eq_ignore_ascii_case(&location_host)
 }
 
-fn host_port(url: &str) -> Option<String> {
-    let rest = url
-        .strip_prefix("http://")
-        .or_else(|| url.strip_prefix("https://"))?;
+fn scheme_host_port(url: &str) -> Option<(String, String)> {
+    let (scheme, rest) = if let Some(rest) = url.strip_prefix("http://") {
+        ("http", rest)
+    } else {
+        let rest = url.strip_prefix("https://")?;
+        ("https", rest)
+    };
     let authority = rest.split('/').next().unwrap_or_default();
     if authority.is_empty() {
         return None;
     }
-    Some(authority.to_string())
+    Some((scheme.to_string(), authority.to_string()))
+}
+
+fn host_port(url: &str) -> Option<String> {
+    scheme_host_port(url).map(|(_, host)| host)
 }
 
 fn effective_timeout(requested: Duration, decl: &RuntimeDecl) -> Duration {
@@ -282,6 +290,18 @@ mod tests {
         assert!(!same_host(
             "http://127.0.0.1:8080/health",
             "//127.0.0.1:9090/other"
+        ));
+    }
+
+    #[test]
+    fn same_host_rejects_scheme_downgrade() {
+        assert!(!same_host(
+            "https://127.0.0.1:8080/health",
+            "http://127.0.0.1:8080/other"
+        ));
+        assert!(!same_host(
+            "http://127.0.0.1:8080/health",
+            "https://127.0.0.1:8080/other"
         ));
     }
 

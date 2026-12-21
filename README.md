@@ -11,8 +11,9 @@ never a model. This crate declares where a local or remote model runtime runs,
 as data.
 
 It declares runtimes as data and loads and validates those declarations.
-It is not a runtime tool: there is no runtime probing, launching, or
-serving.
+It also offers a read-only health and models probe for a declared runtime.
+It is not a runtime launcher: there is no serving, launching, chat, or
+streaming.
 
 ## Runtimes
 
