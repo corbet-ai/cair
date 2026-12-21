@@ -405,3 +405,38 @@ fn binary_probe_unknown_runtime_id_fails_without_probe() {
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(stderr.contains("unknown runtime id"), "{stderr}");
 }
+
+#[test]
+fn an_endpoint_with_userinfo_is_refused_and_never_sent() {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+    listener.set_nonblocking(true).expect("nonblocking");
+    let addr = listener.local_addr().expect("address");
+
+    for endpoint in [
+        format!("http://someuser:not-a-real-value@{addr}"),
+        format!("https://not-a-real-value@{addr}"),
+        format!("http://someuser:not-a-real value@{addr}"),
+        "http://someuser:not-a-real-value@".to_string(),
+    ] {
+        let dir = tempfile::TempDir::new().expect("tempdir");
+        let text = format!(
+            "[[runtime]]\nid = \"u\"\ntitle = \"U\"\nbackend = \"b\"\nzone = \"private\"\nendpoint = \"{endpoint}\"\n"
+        );
+        std::fs::write(dir.path().join("u.toml"), text).expect("write runtime");
+        let err = cair::runtime::load_catalog(dir.path()).expect_err("userinfo must not load");
+        let shown = format!("{err:#}");
+        assert!(shown.contains("userinfo"), "{shown}");
+        assert!(!shown.contains("not-a-real"), "{shown}");
+
+        // A declaration built in code is not probed either.
+        assert_eq!(
+            probe(&decl(&endpoint), Duration::from_secs(1)),
+            ProbeStatus::Unreachable
+        );
+    }
+    let reached = listener.accept();
+    assert!(
+        matches!(&reached, Err(err) if err.kind() == std::io::ErrorKind::WouldBlock),
+        "{reached:?}"
+    );
+}

@@ -7,7 +7,7 @@
 //! transport or shape mismatch is collapsed into a structured status: a
 //! failed or absent observation means unknown, never runnable.
 
-use crate::runtime::{RuntimeDecl, effective_url, is_declared};
+use crate::runtime::{RuntimeDecl, effective_url, has_userinfo, is_declared};
 use crate::socket;
 use serde::Serialize;
 use std::path::Path;
@@ -214,7 +214,9 @@ pub fn probe(decl: &RuntimeDecl, timeout: Duration) -> ProbeStatus {
     let (agent, base) = if endpoint.starts_with('/') {
         let config = agent_config(timeout).proxy(None).build();
         (socket::agent(Path::new(endpoint), config), SOCKET_BASE)
-    } else if endpoint.starts_with("http://") || endpoint.starts_with("https://") {
+    } else if !has_userinfo(endpoint)
+        && (endpoint.starts_with("http://") || endpoint.starts_with("https://"))
+    {
         (agent_config(timeout).build().into(), endpoint)
     } else {
         return ProbeStatus::Unreachable;

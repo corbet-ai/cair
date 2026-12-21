@@ -82,6 +82,17 @@ pub fn is_declared(decl: &RuntimeDecl) -> bool {
     !endpoint.is_empty() && !is_placeholder_endpoint(endpoint)
 }
 
+/// Whether an `http(s)` endpoint carries `user[:password]@`, which would be
+/// sent as a credential.
+pub(crate) fn has_userinfo(endpoint: &str) -> bool {
+    let endpoint = endpoint.trim();
+    endpoint
+        .strip_prefix("http://")
+        .or_else(|| endpoint.strip_prefix("https://"))
+        .and_then(|rest| rest.split(['/', '?', '#']).next())
+        .is_some_and(|authority| authority.contains('@'))
+}
+
 pub(crate) fn effective_url(endpoint: &str, path: &str) -> String {
     let endpoint = endpoint.trim();
     if endpoint.starts_with('/') {
@@ -133,6 +144,12 @@ fn validate_decl(decl: &RuntimeDecl, allow_placeholder: bool) -> Result<()> {
                 decl.id
             );
         }
+    } else if has_userinfo(endpoint) {
+        // Checked before the messages that quote the endpoint.
+        bail!(
+            "runtime `{}`: endpoint holds userinfo (`user@`); a declaration carries no credential",
+            decl.id
+        );
     } else if endpoint.contains(char::is_whitespace) {
         bail!(
             "runtime `{}`: endpoint {endpoint:?} is not a URL or socket path",
@@ -144,11 +161,7 @@ fn validate_decl(decl: &RuntimeDecl, allow_placeholder: bool) -> Result<()> {
             .or_else(|| endpoint.strip_prefix("https://"));
         match rest {
             Some(rest) => {
-                let authority = rest.split('/').next().unwrap_or_default();
-                let hostport = authority
-                    .rsplit_once('@')
-                    .map(|(_, host)| host)
-                    .unwrap_or(authority);
+                let hostport = rest.split('/').next().unwrap_or_default();
                 let host = if let Some(bracketed) = hostport.strip_prefix('[') {
                     bracketed.split(']').next().unwrap_or_default()
                 } else {

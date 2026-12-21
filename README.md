@@ -90,7 +90,8 @@ redirect leaves the socket.
 
 - no serving, launching or subprocesses
 - no chat/completions calls and no streaming
-- no auth and no credentials sent or stored
+- no auth and no credentials sent or stored: an endpoint with `user@` in it
+  is refused
 - no hardware detection or back-end selection (that stays with `chws`;
   whether `chws`/`cmbd`/`ctts` sit beside `cair` is explicitly open)
 - no wiring into `cai` yet
