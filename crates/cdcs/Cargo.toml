@@ -18,7 +18,7 @@ onnx = ["dep:cnnx", "dep:tokenizers"]
 serde = { version = "1.0.230", features = ["derive"] }
 chws = { version = "0.0.0", git = "https://git.corbet.ch/corbet-ai/chws.git", rev = "14fe95d8b6c5119ea5e213ef4e5a50d89115d9d0" }
 cnnx = { version = "0.0.0", git = "https://git.corbet.ch/corbet-ai/chws.git", rev = "14fe95d8b6c5119ea5e213ef4e5a50d89115d9d0", default-features = false, features = ["download", "static-runtime"], optional = true }
-tokenizers = { version = "0.22", default-features = false, features = ["fancy-regex"], optional = true }
+tokenizers = { version = "0.23", default-features = false, features = ["fancy-regex"], optional = true }
 
 [dev-dependencies]
 serde_json = "1.0.157"
