@@ -12,10 +12,13 @@
 //! may cut it and answer about the rest.
 
 pub mod conformance;
+#[cfg(feature = "gguf")]
+pub mod gguf;
 pub mod nli;
 #[cfg(feature = "onnx")]
 pub mod onnx;
 pub mod standin;
+pub mod tdecision;
 
 use serde::{Deserialize, Serialize};
 use std::fmt;

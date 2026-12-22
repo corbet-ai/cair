@@ -12,20 +12,25 @@ default = []
 # The ONNX way (module `onnx`): chws/cnnx on the processor, the Hugging Face
 # tokenizer and the model download of chws. ONNX Runtime is fetched at build
 # time.
-onnx = ["dep:cnnx", "dep:tokenizers"]
+onnx = ["download", "dep:cnnx", "dep:tokenizers"]
+# The GGUF way (module `gguf`): chws/cggf, so llama.cpp is compiled from source
+# (cmake, a C++ compiler, libclang).
+gguf = ["download", "dep:cggf"]
+# Fetching model files over the network (`chws::Store::fetch`).
+download = ["chws/download"]
 
 [dependencies]
 serde = { version = "1.0.230", features = ["derive"] }
-chws = { version = "0.0.0", git = "https://git.corbet.ch/corbet-ai/chws.git", rev = "14fe95d8b6c5119ea5e213ef4e5a50d89115d9d0" }
-cnnx = { version = "0.0.0", git = "https://git.corbet.ch/corbet-ai/chws.git", rev = "14fe95d8b6c5119ea5e213ef4e5a50d89115d9d0", default-features = false, features = ["download", "static-runtime"], optional = true }
+serde_json = "1.0.157"
+cggf = { version = "0.0.0", git = "https://git.corbet.ch/corbet-ai/chws.git", rev = "53b3f7e772656a54c460a484fa84d6ce7344f495", features = ["llama"], optional = true }
+chws = { version = "0.0.0", git = "https://git.corbet.ch/corbet-ai/chws.git", rev = "53b3f7e772656a54c460a484fa84d6ce7344f495" }
+cnnx = { version = "0.0.0", git = "https://git.corbet.ch/corbet-ai/chws.git", rev = "53b3f7e772656a54c460a484fa84d6ce7344f495", default-features = false, features = ["download", "static-runtime"], optional = true }
 tokenizers = { version = "0.23", default-features = false, features = ["fancy-regex"], optional = true }
 
-[dev-dependencies]
-serde_json = "1.0.157"
-
+# `reproduce` runs whichever of the `onnx` and `gguf` models the features give.
 [[example]]
 name = "reproduce"
-required-features = ["onnx"]
+required-features = ["download"]
 
 [lints.rust]
 unsafe_code = "forbid"

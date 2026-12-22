@@ -34,20 +34,69 @@ let decision = decider.decide("Invoice 12 is still unpaid.", &question)?;
 | `conformance::check` | what every back end must pass | nothing |
 | `standin::StandIn` | a back end without a model, for tests; its answers mean nothing | nothing |
 | `nli::Nli` | decisions with an entailment model behind a `chws::Session` | a session and a tokenizer |
-| `onnx` (feature `onnx`) | the model below on ONNX Runtime through `chws`/`cnnx` | ONNX Runtime (fetched at build time), the model files |
+| `onnx` (feature `onnx`) | the entailment model below on ONNX Runtime through `chws`/`cnnx` | ONNX Runtime (fetched at build time), the model files |
+| `tdecision::TDecision` | decisions with a model that answers with an option letter, behind a `chws::Session` | a session and the model's vocabulary |
+| `gguf` (feature `gguf`) | the T-Decision model below on llama.cpp through `chws`/`cggf` | cmake, a C++ compiler, libclang (llama.cpp is compiled), the model file |
 
 A state that does not fit what the model reads at once for the question is
-`Error::StateTooLong`. An entailment model reads one option at a time. Nothing is ever cut: the tokenizer file of
-the model below says to cut at 1024 tokens, and that is switched off.
+`Error::StateTooLong`. An entailment model reads one option at a time, a
+letter model all of them. Nothing is ever cut: the tokenizer file of the
+entailment model says to cut at 1024 tokens, and that is switched off.
 
 Each option of an answer has two numbers. `probability` compares the options
 with each other: they sum to 1, so one of them is always the largest, also
 when the model supports none. `model_probability` is what the model itself
-gave that option before the comparison (entailment for `nli::Nli`), `None`
-where a back end has no such number; when it is small for every option, the
+gave that option before the comparison (entailment for `nli::Nli`, the
+probability of the option's letter for `tdecision::TDecision`), `None` where a
+back end has no such number; when it is small for every option, the
 largest `probability` means little. Neither is calibrated.
 
-## The model
+## What each model was measured for
+
+| Model | Measured on | Not measured |
+|---|---|---|
+| `HORIZON_SMALL_FP32` / `Q8` (ONNX) | choosing one of N, an ordered level or yes/no about short CV and job-ad texts | whether cited text supports a statement |
+| `T_DECISION_0_8B` (GGUF) | the same questions | whether cited text supports a statement |
+
+Do not take either as a judge of support (does this text say what a claim says
+it does). A separate measurement of that task, on 217 cases and not repeated
+here, found decision models of about 1 GB at best at 52 %, where answering
+"supported" every time gives 42 %. A model that does well on the questions
+above can be useless there: measure on your own task before you rely on it.
+
+## The GGUF model
+
+`t-tech/T-Decision-1-0.8B-GGUF` at revision `03bbed48` (Apache-2.0), int8
+weights, 1.3 GB, `gguf::T_DECISION_0_8B`.
+
+```rust,ignore
+use cdcs::gguf::{Options, T_DECISION_0_8B, open};
+
+let store = chws::Store::for_app("cdcs", &["CDCS_MODEL_CACHE"]);
+store.fetch(&T_DECISION_0_8B.pack)?;               // the one network step
+let (decider, selection) = open(&T_DECISION_0_8B, &store, &Options::default())?;
+```
+
+On the 242 and 30 questions of the table below, on 4 processor threads of a
+busy machine:
+
+| | 242 | 30 harder |
+|---|---|---|
+| correct | 89.3 % | 86.7 % |
+| one of N / ordered levels / yes/no | 92.4 / 83.3 / 93.0 % | 75.0 / - / 94.4 % |
+| Brier / calibration error | 0.148 / 0.066 | 0.189 / 0.079 |
+| time per question, middle / 95th percentile | 0.6 / 1.9 s | 0.4 / 0.5 s |
+
+The order of the options is part of the prompt, so it moves the numbers: by up
+to 0.015 on the two questions of the test. At most 26 options. The words given
+for yes and no are not used; the model has its own. Only the processor has been
+run; `auto` chooses it, and a GPU is used only when named.
+
+Building it needs `llama.cpp` newer than the last published `llama-cpp-2`
+release. A workspace that turns the feature on repeats the
+`[patch.crates-io]` entry at the end of this repository's `Cargo.toml`.
+
+## The ONNX model
 
 `Horizon-Labs/multilingual-zeroshot-small` at revision `17af5f8a`
 (Apache-2.0), 151M parameters. `HORIZON_SMALL_FP32` (563 MB) or
@@ -87,8 +136,7 @@ cargo run --release -p cdcs --features onnx --example reproduce -- \
 cargo test -p cdcs                     # no model, no network
 cargo test -p cdcs --features onnx     # also the tokenizer and canary checks
 CDCS_MODELS=models cargo test -p cdcs --features onnx -- --ignored   # the real models
+CDCS_MODELS=models cargo test -p cdcs --features gguf -- --include-ignored
 ```
 
-Other systems than Linux: [../../docs/BUILDS.md](../../docs/BUILDS.md). GGUF
-decision models are not supported yet:
-[../../docs/CGGF-SCORES.md](../../docs/CGGF-SCORES.md).
+Other systems than Linux: [../../docs/BUILDS.md](../../docs/BUILDS.md).

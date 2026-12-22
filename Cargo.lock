@@ -244,6 +244,7 @@ dependencies = [
 name = "cdcs"
 version = "0.1.0"
 dependencies = [
+ "cggf",
  "chws",
  "cnnx",
  "serde",
@@ -258,9 +259,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 
 [[package]]
+name = "cggf"
+version = "0.0.0"
+source = "git+https://git.corbet.ch/corbet-ai/chws.git?rev=53b3f7e772656a54c460a484fa84d6ce7344f495#53b3f7e772656a54c460a484fa84d6ce7344f495"
+dependencies = [
+ "chws",
+ "llama-cpp-2",
+]
+
+[[package]]
 name = "chws"
 version = "0.0.0"
-source = "git+https://git.corbet.ch/corbet-ai/chws.git?rev=14fe95d8b6c5119ea5e213ef4e5a50d89115d9d0#14fe95d8b6c5119ea5e213ef4e5a50d89115d9d0"
+source = "git+https://git.corbet.ch/corbet-ai/chws.git?rev=53b3f7e772656a54c460a484fa84d6ce7344f495#53b3f7e772656a54c460a484fa84d6ce7344f495"
 dependencies = [
  "sha2 0.10.9",
  "ureq",
@@ -318,7 +328,7 @@ dependencies = [
 [[package]]
 name = "cnnx"
 version = "0.0.0"
-source = "git+https://git.corbet.ch/corbet-ai/chws.git?rev=14fe95d8b6c5119ea5e213ef4e5a50d89115d9d0#14fe95d8b6c5119ea5e213ef4e5a50d89115d9d0"
+source = "git+https://git.corbet.ch/corbet-ai/chws.git?rev=53b3f7e772656a54c460a484fa84d6ce7344f495#53b3f7e772656a54c460a484fa84d6ce7344f495"
 dependencies = [
  "chws",
  "half",
@@ -544,6 +554,26 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0e9c71c2167ca323c882b99918929403426e2373ea17242ff5653e0d5e1058be"
 
 [[package]]
+name = "enumflags2"
+version = "0.7.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1027f7680c853e056ebcec683615fb6fbbc07dbaa13b4d5d9442b146ded4ecef"
+dependencies = [
+ "enumflags2_derive",
+]
+
+[[package]]
+name = "enumflags2_derive"
+version = "0.7.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "67c78a4d8fdf9953a5c9d458f9efe940fd97a0cab0941c075a813ac594733827"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
 name = "equivalent"
 version = "1.0.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -587,6 +617,15 @@ name = "find-msvc-tools"
 version = "0.1.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4bdf85a5bc8b49a7a104626cda0d7687a65acf630529b5486b88f92a0d1160c1"
+
+[[package]]
+name = "find_cuda_helper"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f9f9e65c593dd01ac77daad909ea4ad17f0d6d1776193fc8ea766356177abdad"
+dependencies = [
+ "glob",
+]
 
 [[package]]
 name = "flate2"
@@ -650,6 +689,12 @@ dependencies = [
  "r-efi 7.2.0",
  "wasm-bindgen",
 ]
+
+[[package]]
+name = "glob"
+version = "0.3.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e4eba85ea1d0a966a983acd07deee566e67395d2d96b6fb39e62b5a833f1eb0b"
 
 [[package]]
 name = "half"
@@ -773,6 +818,29 @@ name = "linux-raw-sys"
 version = "0.12.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32a66949e030da00e8c7d4434b251670a91556f4144941d37452769c25d58a53"
+
+[[package]]
+name = "llama-cpp-2"
+version = "0.1.162"
+source = "git+https://github.com/utilityai/llama-cpp-rs.git?rev=fb453e222eb4be31d09e9908af2e3124495bcc3e#fb453e222eb4be31d09e9908af2e3124495bcc3e"
+dependencies = [
+ "enumflags2",
+ "llama-cpp-sys-2",
+ "thiserror",
+ "tracing",
+ "tracing-core",
+]
+
+[[package]]
+name = "llama-cpp-sys-2"
+version = "0.1.162"
+source = "git+https://github.com/utilityai/llama-cpp-rs.git?rev=fb453e222eb4be31d09e9908af2e3124495bcc3e#fb453e222eb4be31d09e9908af2e3124495bcc3e"
+dependencies = [
+ "cc",
+ "cmake",
+ "find_cuda_helper",
+ "glob",
+]
 
 [[package]]
 name = "log"
@@ -1465,7 +1533,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9261c4c33832b1ab2d4467efefbcb48b616461db0bc85dbbb398ef8058d71e77"
 dependencies = [
  "pin-project-lite",
+ "tracing-attributes",
  "tracing-core",
+]
+
+[[package]]
+name = "tracing-attributes"
+version = "0.1.32"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a1bf18edb3c3149ac77584ae2b04ad490ff938f9acf35a61296cf105509fef64"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
 ]
 
 [[package]]
@@ -1473,6 +1553,9 @@ name = "tracing-core"
 version = "0.1.37"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "35ce68ad442924d0ecb5b35745e9f6c4acff2825ebb76cfccafacef9eed5315f"
+dependencies = [
+ "valuable",
+]
 
 [[package]]
 name = "typenum"
@@ -1553,6 +1636,12 @@ name = "utf8parse"
 version = "0.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "06abde3611657adf66d383f00b093d7faecc7fa57071cce2578660c9f1010821"
+
+[[package]]
+name = "valuable"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ba73ea9cf16a25df0c8caa16c51acb937d5712a8429db78a3ee29d5dcacd3a65"
 
 [[package]]
 name = "version_check"

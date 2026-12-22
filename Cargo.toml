@@ -36,3 +36,8 @@ unsafe_code = "forbid"
 
 [lints.clippy]
 all = { level = "warn", priority = -1 }
+
+# For the GGUF back end of cdcs, as in chws: llama.cpp 1579b02, which the last
+# published llama-cpp-2 (0.1.161) lacks. Drop it when chws drops it.
+[patch.crates-io]
+llama-cpp-2 = { git = "https://github.com/utilityai/llama-cpp-rs.git", rev = "fb453e222eb4be31d09e9908af2e3124495bcc3e" }

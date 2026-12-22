@@ -14,6 +14,7 @@ compiler was used), only the Rust code was checked.
 | `cair` | **fails**, 6 errors | Rust checks | Windows: `src/socket.rs` and `tests/socket.rs` use unix sockets without a `cfg(unix)`. The probe needs that module put behind `cfg(unix)` and a unix-socket endpoint refused elsewhere. |
 | `cdcs` | checks | Rust checks | nothing in the code |
 | `cdcs`, feature `onnx` | checks | Rust checks | needs ONNX Runtime's prebuilt library for the target to link (fetched at build time); not linked here |
+| `cdcs`, feature `gguf` | not checked | not checked | compiles llama.cpp with the target's own C++ tools |
 | `chws`, feature `download` | checks | Rust checks | at run time on Windows: the default model directory comes from `XDG_CACHE_HOME` or `HOME`; Windows usually sets neither, so models land in `.<app>-cache` under the current directory. Name the directory until `chws` knows `LOCALAPPDATA`. |
 | `cnnx` | checks | Rust checks | as for `onnx`; the accelerators (DirectML, Core ML, WebGPU) were not built |
 
