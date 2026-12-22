@@ -84,3 +84,7 @@ cargo test -p cdcs                     # no model, no network
 cargo test -p cdcs --features onnx     # also the tokenizer and canary checks
 CDCS_MODELS=models cargo test -p cdcs --features onnx -- --ignored   # the real models
 ```
+
+Other systems than Linux: [../../docs/BUILDS.md](../../docs/BUILDS.md). GGUF
+decision models are not supported yet:
+[../../docs/CGGF-SCORES.md](../../docs/CGGF-SCORES.md).
