@@ -12,6 +12,9 @@
 //! may cut it and answer about the rest.
 
 pub mod conformance;
+pub mod nli;
+#[cfg(feature = "onnx")]
+pub mod onnx;
 pub mod standin;
 
 use serde::{Deserialize, Serialize};

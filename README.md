@@ -15,6 +15,18 @@ It also offers a read-only health and models probe for a declared runtime.
 It is not a runtime launcher: there is no serving, launching, chat, or
 streaming.
 
+## Packages
+
+Libraries that run a model on the user's own machine are packages of this
+repository.
+
+| Package | What |
+|---|---|
+| `cair` | the runtime declarations and the probe, below |
+| [`cdcs`](crates/cdcs/README.md) | local decision models: a typed question about a text in, one probability per option out |
+
+A plain `cargo build`, `test` or `clippy` covers both.
+
 ## Runtimes
 
 A runtime declaration is one `[[runtime]]` entry in a `.toml` file. A
@@ -92,8 +104,9 @@ redirect leaves the socket.
 - no chat/completions calls and no streaming
 - no auth and no credentials sent or stored: an endpoint with `user@` in it
   is refused
-- no hardware detection or back-end selection (that stays with `chws`;
-  whether `chws`/`cmbd`/`ctts` sit beside `cair` is explicitly open)
+- no hardware detection or back-end selection in the `cair` program (that is
+  `chws`; `chws`, `cmbd` and `ctts` are to become packages of this repository
+  and keep their names, and are not here yet)
 - no wiring into `cai` yet
 
 ## Build and check
