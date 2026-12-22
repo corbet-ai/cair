@@ -65,9 +65,9 @@ processor with 4 threads:
 | largest difference of a probability from PyTorch | | 0.0000032 | 0.021 (one other top option) |
 
 `FP32` gives the recorded numbers. Read the yes/no line before using this
-model for yes/no: it is no better than guessing there. It is the small
-multilingual model of that comparison that has a published ONNX file, not a
-good judge. Time per question was about 50 to 100 ms in the middle and 100 to
+model for yes/no: it is no better than guessing there. It was picked as the
+best multilingual model under 1 GB of that comparison with a published ONNX
+file; that does not make it a good judge. Time per question was about 50 to 100 ms in the middle and 100 to
 200 ms at the 95th percentile, on a machine busy with other work.
 
 To repeat this with your own cases:
