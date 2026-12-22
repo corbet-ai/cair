@@ -4,6 +4,11 @@
 //! the option (for yes/no the word). An option weighs the probability the
 //! model gives to entailment; the weights are then made to sum to 1, so they
 //! compare the options with each other and are not calibrated probabilities.
+//! The entailment itself is each option's
+//! [`model_probability`](crate::Probability::model_probability). The model
+//! reads one pair at a time, so
+//! [`max_tokens`](crate::Decider::max_tokens) bounds the state and the
+//! question with one option.
 //!
 //! The model runs behind a [`chws::Session`] with the inputs `input_ids` and
 //! `attention_mask` and the output `logits` `[pairs, labels]`.
@@ -132,6 +137,13 @@ impl Decider for Nli {
             .iter()
             .map(|l| entailment(l, self.head.entailment))
             .collect();
-        Decision::from_weights(question, &weights, &self.model, &self.backend, &self.device)
+        Decision::from_weights(
+            question,
+            &weights,
+            Some(&weights),
+            &self.model,
+            &self.backend,
+            &self.device,
+        )
     }
 }

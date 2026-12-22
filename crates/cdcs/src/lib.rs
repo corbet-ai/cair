@@ -110,6 +110,10 @@ impl Question {
             Question::YesNo { words: Some(w), .. } if w.iter().any(|w| w.trim().is_empty()) => {
                 bad("a word for yes or no is empty")
             }
+            Question::YesNo {
+                words: Some([y, n]),
+                ..
+            } if y == n => bad("yes and no are the same word"),
             Question::YesNo { .. } => Ok(()),
             Question::OneOf { options, .. } => {
                 if options.len() < 2 {
@@ -128,6 +132,10 @@ impl Question {
                     if options[..i].iter().any(|p| p.name == o.name) {
                         return bad("two options have the same name");
                     }
+                    // They would tie, and the order would decide the best.
+                    if options[..i].iter().any(|p| p.explanation == o.explanation) {
+                        return bad("two options have the same explanation");
+                    }
                 }
                 Ok(())
             }
@@ -139,7 +147,16 @@ impl Question {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Probability {
     pub option: String,
+    /// The option compared with the other options of the question: the
+    /// probabilities of a decision sum to 1. A model that finds no option
+    /// likely still gets a largest one here.
     pub probability: f64,
+    /// What the model itself gave this option, before the options were
+    /// compared (each back end says what that is). Small values for every
+    /// option mean the model supports none of them. `None` where a back end
+    /// has no such number. Not calibrated.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model_probability: Option<f64>,
 }
 
 /// The answer to one question.
@@ -154,9 +171,12 @@ pub struct Decision {
 
 impl Decision {
     /// Weights per option (finite, not negative, not all zero) as a decision.
+    /// `model_probabilities`, where the back end has them, are what the model
+    /// itself gave each option, each 0 to 1.
     pub fn from_weights(
         question: &Question,
         weights: &[f64],
+        model_probabilities: Option<&[f64]>,
         model: &str,
         backend: &str,
         device: &str,
@@ -174,13 +194,24 @@ impl Decision {
                 names.len()
             )));
         }
+        if let Some(own) = model_probabilities
+            && (own.len() != names.len() || own.iter().any(|p| !(0.0..=1.0).contains(p)))
+        {
+            return Err(Error::Backend(format!(
+                "{} model probabilities for {} options, or one outside 0..1: {own:?}",
+                own.len(),
+                names.len()
+            )));
+        }
         Ok(Decision {
             probabilities: names
                 .iter()
                 .zip(weights)
-                .map(|(n, w)| Probability {
+                .enumerate()
+                .map(|(i, (n, w))| Probability {
                     option: n.to_string(),
                     probability: w / sum,
+                    model_probability: model_probabilities.map(|p| p[i]),
                 })
                 .collect(),
             model: model.to_string(),
@@ -210,8 +241,9 @@ pub enum Error {
     InvalidQuestion(String),
     /// The state is empty.
     EmptyState,
-    /// State, question and option together do not fit the model. Nothing was
-    /// cut and nothing was answered.
+    /// What the model reads at once for this question (see
+    /// [`Decider::max_tokens`]) does not fit it. Nothing was cut and nothing
+    /// was answered.
     StateTooLong { tokens: usize, limit: usize },
     /// The back end failed.
     Backend(String),
@@ -224,7 +256,7 @@ impl fmt::Display for Error {
             Error::EmptyState => write!(f, "the state is empty"),
             Error::StateTooLong { tokens, limit } => write!(
                 f,
-                "state too long: {tokens} tokens with the question and one option, the model takes {limit}"
+                "state too long: {tokens} tokens for what the model reads at once for this question, it takes {limit}"
             ),
             Error::Backend(why) => write!(f, "back end: {why}"),
         }
@@ -233,9 +265,11 @@ impl fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
-/// A back end that answers typed questions.
-pub trait Decider {
-    /// The most tokens of state, question and one option together.
+/// A back end that answers typed questions. It can be shared by threads.
+pub trait Decider: Send + Sync {
+    /// The most tokens the model reads at once for a question. What that holds
+    /// (the state and the question with one option, or with all of them) is the
+    /// back end's to say.
     fn max_tokens(&self) -> usize;
 
     /// Answer `question` about `state`, or say why not. Refuse an invalid

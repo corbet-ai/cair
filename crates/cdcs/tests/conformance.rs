@@ -73,7 +73,7 @@ fn a_back_end_that_favours_the_first_option_is_noticed() {
                     .enumerate()
                     .map(|(i, p)| p.probability + if i == 0 { 0.2 } else { 0.0 })
                     .collect();
-                d = Decision::from_weights(q, &weights, "m", "b", "cpu")?;
+                d = Decision::from_weights(q, &weights, None, "m", "b", "cpu")?;
             }
             Ok(d)
         },
@@ -94,6 +94,52 @@ fn probabilities_that_do_not_sum_to_one_are_noticed() {
 }
 
 #[test]
+fn a_model_probability_outside_zero_to_one_is_noticed() {
+    refused(
+        |s, state, q| {
+            let mut d = s.decide(state, q)?;
+            d.probabilities[0].model_probability = Some(f64::NAN);
+            Ok(d)
+        },
+        "a model probability outside",
+    );
+    let q = Question::yes_no("Done?");
+    for own in [&[1.5, 0.0][..], &[0.5][..]] {
+        assert!(Decision::from_weights(&q, &[1.0, 1.0], Some(own), "m", "b", "cpu").is_err());
+    }
+}
+
+#[test]
+fn options_that_would_tie_are_refused() {
+    let q = Question::one_of("Which?", vec![Choice::new("a", "x"), Choice::new("b", "x")]);
+    assert!(matches!(q.validate(), Err(Error::InvalidQuestion(_))));
+    let q = Question::YesNo {
+        text: "Done?".into(),
+        words: Some(["so".into(), "so".into()]),
+    };
+    assert!(matches!(q.validate(), Err(Error::InvalidQuestion(_))));
+}
+
+#[test]
+fn a_back_end_can_be_shared_by_threads() {
+    let shared: std::sync::Arc<dyn Decider> = std::sync::Arc::new(StandIn::default());
+    std::thread::spawn(move || shared.decide("A state.", &Question::yes_no("Done?")))
+        .join()
+        .unwrap()
+        .unwrap();
+}
+
+#[test]
+fn the_refusal_of_a_long_state_does_not_say_how_a_model_reads() {
+    let e = Error::StateTooLong {
+        tokens: 9,
+        limit: 8,
+    };
+    assert!(e.to_string().contains("at once for this question"), "{e}");
+    assert!(!e.to_string().contains("one option"), "{e}");
+}
+
+#[test]
 fn cases_that_cannot_test_the_order_are_refused() {
     let e = check(&StandIn::default(), &cases()[..1], Bars::default()).unwrap_err();
     assert!(e.contains("three options"), "{e}");
@@ -104,6 +150,6 @@ fn a_question_is_data() {
     let q: Question = serde_json::from_str(r#"{"type":"yes-no","text":"Done?"}"#).unwrap();
     assert_eq!(q, Question::yes_no("Done?"));
     assert!(serde_json::from_str::<Question>(r#"{"type":"yes-no","text":"a","x":1}"#).is_err());
-    assert!(Decision::from_weights(&q, &[0.0, 0.0], "m", "b", "cpu").is_err());
-    assert!(Decision::from_weights(&q, &[1.0, f64::NAN], "m", "b", "cpu").is_err());
+    assert!(Decision::from_weights(&q, &[0.0, 0.0], None, "m", "b", "cpu").is_err());
+    assert!(Decision::from_weights(&q, &[1.0, f64::NAN], None, "m", "b", "cpu").is_err());
 }

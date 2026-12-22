@@ -54,6 +54,16 @@ fn shape(q: &Question, a: &Decision) -> Result<(), String> {
     {
         return Err(format!("{:?}: a probability outside 0..1: {a:?}", q.text()));
     }
+    if a.probabilities
+        .iter()
+        .filter_map(|p| p.model_probability)
+        .any(|p| !(0.0..=1.0).contains(&p))
+    {
+        return Err(format!(
+            "{:?}: a model probability outside 0..1: {a:?}",
+            q.text()
+        ));
+    }
     let sum: f64 = a.probabilities.iter().map(|p| p.probability).sum();
     if (sum - 1.0).abs() > 1e-6 {
         return Err(format!(
@@ -165,6 +175,10 @@ pub fn check(d: &dyn Decider, cases: &[Case], bars: Bars) -> Result<Report, Stri
         (
             Question::one_of("Which?", vec![Choice::new("a", " "), Choice::new("b", "y")]),
             "an option without explanation",
+        ),
+        (
+            Question::one_of("Which?", vec![Choice::new("a", "x"), Choice::new("b", "x")]),
+            "two options of one explanation",
         ),
         (Question::yes_no(" "), "a question without text"),
     ] {

@@ -99,6 +99,13 @@ fn the_model_gets_one_pair_per_option_and_its_logits_are_the_answer() {
     };
     let a = p(&short) / (p(&short) + p(&long));
     assert!((d.probability("a").unwrap() - a).abs() < 1e-9, "{d:?}");
+    // What the model itself gave is kept beside the compared number.
+    for (got, ids) in d.probabilities.iter().zip([&short, &long]) {
+        assert!(
+            (got.model_probability.unwrap() - p(ids)).abs() < 1e-9,
+            "{d:?}"
+        );
+    }
 }
 
 #[test]

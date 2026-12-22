@@ -36,12 +36,16 @@ let decision = decider.decide("Invoice 12 is still unpaid.", &question)?;
 | `nli::Nli` | decisions with an entailment model behind a `chws::Session` | a session and a tokenizer |
 | `onnx` (feature `onnx`) | the model below on ONNX Runtime through `chws`/`cnnx` | ONNX Runtime (fetched at build time), the model files |
 
-A state that does not fit the model, together with the question and one
-option, is `Error::StateTooLong`. Nothing is ever cut: the tokenizer file of
+A state that does not fit what the model reads at once for the question is
+`Error::StateTooLong`. An entailment model reads one option at a time. Nothing is ever cut: the tokenizer file of
 the model below says to cut at 1024 tokens, and that is switched off.
 
-The probabilities of one answer sum to 1 and compare the options with each
-other. They are not calibrated.
+Each option of an answer has two numbers. `probability` compares the options
+with each other: they sum to 1, so one of them is always the largest, also
+when the model supports none. `model_probability` is what the model itself
+gave that option before the comparison (entailment for `nli::Nli`), `None`
+where a back end has no such number; when it is small for every option, the
+largest `probability` means little. Neither is calibrated.
 
 ## The model
 

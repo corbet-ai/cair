@@ -6,7 +6,8 @@
 use crate::{Decider, Decision, Error, Question};
 use std::collections::HashSet;
 
-/// The stand-in; `max_tokens` is its pretended model limit.
+/// The stand-in; `max_tokens` is its pretended model limit on the state and the
+/// question with one option. It has no model probabilities.
 #[derive(Clone, Copy, Debug)]
 pub struct StandIn {
     pub max_tokens: usize,
@@ -49,6 +50,6 @@ impl Decider for StandIn {
             let shared = words(&option).filter(|w| seen.contains(w)).count();
             weights.push(1.0 + shared as f64);
         }
-        Decision::from_weights(question, &weights, "stand-in", "stand-in", "cpu")
+        Decision::from_weights(question, &weights, None, "stand-in", "stand-in", "cpu")
     }
 }
