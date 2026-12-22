@@ -1,0 +1,20 @@
+[package]
+name = "cdcs"
+version = "0.1.0"
+edition = "2024"
+license = "LGPL-3.0-only WITH LGPL-3.0-linking-exception"
+description = "cdcs: local decision models - a typed question about a text in, one probability per option out"
+repository = "https://git.corbet.ch/corbet-ai/cair.git"
+publish = false
+
+[dependencies]
+serde = { version = "1.0.230", features = ["derive"] }
+
+[dev-dependencies]
+serde_json = "1.0.157"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }

@@ -12,6 +12,9 @@ name = "cair"
 path = "src/bin/cair.rs"
 
 [workspace]
+# `cdcs` is a package of cair for local decision models; plain `cargo build|test|clippy` covers it too.
+members = ["crates/cdcs"]
+default-members = [".", "crates/cdcs"]
 
 [dependencies]
 anyhow = "1.0.105"
