@@ -261,16 +261,17 @@ checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 [[package]]
 name = "cggf"
 version = "0.0.0"
-source = "git+https://git.corbet.ch/corbet-ai/chws.git?rev=53b3f7e772656a54c460a484fa84d6ce7344f495#53b3f7e772656a54c460a484fa84d6ce7344f495"
+source = "git+https://git.corbet.ch/corbet-ai/chws.git?rev=289f3132786e885c03d5dbbda1c4d2a3037c0d72#289f3132786e885c03d5dbbda1c4d2a3037c0d72"
 dependencies = [
  "chws",
  "llama-cpp-2",
+ "sha2 0.10.9",
 ]
 
 [[package]]
 name = "chws"
 version = "0.0.0"
-source = "git+https://git.corbet.ch/corbet-ai/chws.git?rev=53b3f7e772656a54c460a484fa84d6ce7344f495#53b3f7e772656a54c460a484fa84d6ce7344f495"
+source = "git+https://git.corbet.ch/corbet-ai/chws.git?rev=289f3132786e885c03d5dbbda1c4d2a3037c0d72#289f3132786e885c03d5dbbda1c4d2a3037c0d72"
 dependencies = [
  "sha2 0.10.9",
  "ureq",
@@ -328,7 +329,7 @@ dependencies = [
 [[package]]
 name = "cnnx"
 version = "0.0.0"
-source = "git+https://git.corbet.ch/corbet-ai/chws.git?rev=53b3f7e772656a54c460a484fa84d6ce7344f495#53b3f7e772656a54c460a484fa84d6ce7344f495"
+source = "git+https://git.corbet.ch/corbet-ai/chws.git?rev=289f3132786e885c03d5dbbda1c4d2a3037c0d72#289f3132786e885c03d5dbbda1c4d2a3037c0d72"
 dependencies = [
  "chws",
  "half",
