@@ -22,9 +22,9 @@ download = ["chws/download"]
 [dependencies]
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
-cggf = { version = "0.0.0", git = "https://git.corbet.ch/corbet-ai/chws.git", rev = "289f3132786e885c03d5dbbda1c4d2a3037c0d72", features = ["llama"], optional = true }
-chws = { version = "0.0.0", git = "https://git.corbet.ch/corbet-ai/chws.git", rev = "289f3132786e885c03d5dbbda1c4d2a3037c0d72" }
-cnnx = { version = "0.0.0", git = "https://git.corbet.ch/corbet-ai/chws.git", rev = "289f3132786e885c03d5dbbda1c4d2a3037c0d72", default-features = false, features = ["download", "static-runtime"], optional = true }
+cggf = { workspace = true, features = ["llama"], optional = true }
+chws = { workspace = true }
+cnnx = { workspace = true, features = ["download", "static-runtime"], optional = true }
 tokenizers = { version = "0.23", default-features = false, features = ["fancy-regex"], optional = true }
 
 [[bin]]

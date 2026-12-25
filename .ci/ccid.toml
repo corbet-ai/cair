@@ -4,6 +4,8 @@ project = "cair"
 [render]
 render_schema = 3
 
+# The push and pull request job covers the workspace's default members: cair and the packages that need no native
+# code beyond TLS and no download at build time. None of its tests runs a model.
 [checks.cair-rust]
 kind = "commands"
 cache_tools = [["rustc", "-vV"], ["cargo", "--version"]]
@@ -19,6 +21,33 @@ runs_on = "linux"
 checks = ["cair-rust"]
 workflow = "ci"
 command = ["ccid:run-declared-checks"]
+
+# Every package, with the tests that fetch and run real models: cmbd-conformance (all but `golden`, EmbeddingGemma on
+# ONNX Runtime, WebGPU where it opens) and cggf with `llama` (tests/gguf_embedding.rs and gguf_scores.rs, llama.cpp).
+# ctts-local/tests/with_models.rs runs only where the model files already lie in CTTS_MODEL_CACHE.
+[checks.verify]
+kind = "commands"
+commands = [["bash", ".ci/verify.sh"]]
+cache_tools = [["rustc", "-vV"], ["cargo", "--version"], ["git", "--version"], ["cmake", "--version"], ["python3", "--version"], ["pkg-config", "--version"], ["openssl", "version"]]
+cache_env = ["LIBCLANG_PATH", "PKG_CONFIG_PATH", "NIX_CFLAGS_COMPILE", "NIX_LDFLAGS", "LD_LIBRARY_PATH", "CHWS_MODELS"]
+cache_outputs = ["dependency-metadata.json"]
+
+[checks.advisories]
+kind = "commands"
+commands = [["cargo", "deny", "--locked", "check", "advisories"]]
+
+# Started by hand only, and not on a machine that must not stop: since 2026-12-23 no push and no pull request starts
+# computing with llama.cpp on the runner, as the machine behind the runners stops while such a program runs; the cause
+# is not known yet.
+[jobs.packages]
+scheduler = "forgejo"
+runs_on = "linux"
+events = ["manual"]
+checks = ["verify", "advisories"]
+workflow = "packages"
+command = ["bash", ".ci/run-cached.sh"]
+
+[check_shell]
 
 # The release of cair is cut by cidr's release flow (.ci/release.toml; forge release only, no registry):
 # the static x86_64 Linux binary (cair-v<version>-x86_64-unknown-linux-musl), one [[program]], built only when a release is dispatched; promotion adds

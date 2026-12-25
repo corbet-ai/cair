@@ -4,8 +4,8 @@ Text to speech on the device, on the best hardware it has. English and German,
 two voices each, streamed sentence by sentence so that speech can start before a
 long text is finished. No product knowledge, no cloud, no eSpeak.
 
-Licensed under `LGPL-3.0-only WITH LGPL-3.0-linking-exception`; see `LICENSE.md`.
-Third-party material and its licences: `THIRD-PARTY.md`.
+Licensed under `LGPL-3.0-only WITH LGPL-3.0-linking-exception`; see `../../LICENSE`.
+Third-party material and its licences: [THIRD-PARTY.md](../../THIRD-PARTY.md).
 
 | Crate | What |
 |---|---|
@@ -66,7 +66,7 @@ into place atomically, and everything works offline afterwards.
 Build with `--no-default-features --features static-runtime` to drop the
 downloader (`ureq`), or with `load-dynamic` to bring your own ONNX Runtime.
 Accelerators are opt-in features (`webgpu`, `cuda`, `openvino`, ...), see
-`docs/accelerators.md`.
+[accelerators.md](accelerators.md).
 
 ## What it costs
 
@@ -75,7 +75,7 @@ times faster than real time, 130 to 180 MiB resident, 0.5 s to open a pack. The
 first sentence of a text is ready after one sentence's synthesis (about 30 to
 60 ms for a short one). `auto` picks the CPU: the WebGPU path works and passes
 its canary but is slower for these models. Details and the comparison with
-Piper, KittenTTS and Paradee: `docs/SURVEY.md`.
+Piper, KittenTTS and Paradee: [SURVEY.md](SURVEY.md).
 
 ## Known limits
 
@@ -87,16 +87,16 @@ Piper, KittenTTS and Paradee: `docs/SURVEY.md`.
 * A sentence longer than the model's 512 phoneme tokens is cut at clause marks
   and spoken in pieces.
 * The numbers are measured on one machine; the browser build, the NPU and the
-  CUDA, DirectML, Core ML paths were not run (see `docs/accelerators.md`).
+  CUDA, DirectML, Core ML paths were not run (see [accelerators.md](accelerators.md)).
 
 ## The lab and the listening page
 
 ```
 cargo build --release -p ctts-lab
 target/release/ctts-lab fetch                     # models/cache
-target/release/ctts-lab compare --models models   # needs the candidate models too, see docs/SURVEY.md
+target/release/ctts-lab compare --models models   # needs the candidate models too, see docs/ctts/SURVEY.md
 target/release/ctts-lab speak --lang de --voice de-f2 --text "Nächste Folie." --out folie.wav --rate 16000
-target/release/ctts-lab phrases --in docs/command-phrases.tsv --outdir out/phrases --rate 16000
+target/release/ctts-lab phrases --in docs/ctts/command-phrases.tsv --outdir out/phrases --rate 16000
 ```
 
 `out/listen/index.html` is plain HTML with audio files beside it: serve the

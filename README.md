@@ -17,15 +17,87 @@ streaming.
 
 ## Packages
 
-Libraries that run a model on the user's own machine are packages of this
-repository.
+The libraries that run a model on the user's own machine are packages of this
+repository. Their names are their own. `chws` is the base; `cmbd`, `ctts` and
+`cdcs` stand on it.
 
-| Package | What |
-|---|---|
-| `cair` | the runtime declarations and the probe, below |
-| [`cdcs`](crates/cdcs/README.md) | local decision models: a typed question about a text in, one probability per option out |
+| Package | What | `cargo build` without `-p` |
+|---|---|---|
+| `cair` | the runtime declarations and the probe, below | yes |
+| [`cdcs`](crates/cdcs/README.md) | local decision models: a typed question about a text in, one probability per option out | yes |
+| [`chws`](docs/chws/README.md) | hardware probing, device and format selection with fallback, model store | yes |
+| `cnnx` | `chws` back end for ONNX (ONNX Runtime) | no: fetches ONNX Runtime |
+| `cggf` | `chws` back end for GGUF (llama.cpp, behind `llama`) | yes, without llama.cpp |
+| `cmlx` | `chws` back end for MLX: interface and platform rule only | yes |
+| [`cmbd`](docs/cmbd/README.md) | embeddings: one trait, vectors that carry their provenance | yes |
+| `cmbd-cloudflare` | `cmbd` on Cloudflare Workers AI | yes |
+| `cmbd-tokens` | the tokenizer of the embedding model, to count tokens | yes |
+| `cmbd-local` | `cmbd` on the user's own machine, on ONNX Runtime | no: fetches ONNX Runtime |
+| `cmbd-conformance` | the suite every `cmbd` back end passes; its tests run the real model | no: fetches ONNX Runtime (WebGPU build) |
+| [`ctts`](docs/ctts/README.md) | text to speech: interface, English and German text normalisation, streaming, WAV | yes |
+| `ctts-local` | `ctts` voices on ONNX Runtime | no: fetches ONNX Runtime |
+| `ctts-lab` | measurement and listening page, not shipped | no: ONNX Runtime, compiles espeak-ng (GPL-3.0) |
 
-A plain `cargo build`, `test` or `clippy` covers both.
+The browser package of `cmbd` is in `packages/cmbd-web`. Third-party material
+of the speech packages: [THIRD-PARTY.md](THIRD-PARTY.md).
+
+## How to use it
+
+Nothing is published to a registry: depend on the Git repository, at a release
+tag (`cair-v<version>`; until the first one is cut, pin a commit with `rev`).
+The libraries are built for Linux; for other systems see
+[docs/BUILDS.md](docs/BUILDS.md).
+
+**Decisions (`cdcs`).** Choose the back end with a feature; without one you get
+the types and the interface only.
+
+```toml
+[dependencies]
+cdcs = { git = "https://git.corbet.ch/corbet-ai/cair.git", tag = "cair-v0.1.0", features = ["gguf"] }
+chws = { git = "https://git.corbet.ch/corbet-ai/cair.git", tag = "cair-v0.1.0" }
+
+# Needed for `gguf`, and only then: a git dependency does not bring the patch.
+[patch.crates-io]
+llama-cpp-2 = { git = "https://github.com/utilityai/llama-cpp-rs.git", rev = "fb453e222eb4be31d09e9908af2e3124495bcc3e" }
+```
+
+| Feature | Runs | The build needs |
+|---|---|---|
+| `onnx` | an entailment model on ONNX Runtime | ONNX Runtime, fetched at build time |
+| `gguf` | letter models on llama.cpp | cmake, a C++ compiler, libclang; the patch above |
+
+Getting a model is one explicit call, `store.fetch(&model.pack)`, or `--fetch`
+of the program; nothing else touches the network. Files are pinned to a
+revision and checked against their SHA-256.
+
+```sh
+cargo run --release -p cdcs --features gguf -- --model t-decision-1-0.8b-q8 --fetch --threads 4 < questions.jsonl
+```
+
+The library calls, the models and what they were measured for:
+[crates/cdcs/README.md](crates/cdcs/README.md).
+
+**Embeddings (`cmbd`).**
+
+```toml
+[dependencies]
+cmbd = { git = "https://git.corbet.ch/corbet-ai/cair.git", tag = "cair-v0.1.0" }
+cmbd-local = { git = "https://git.corbet.ch/corbet-ai/cair.git", tag = "cair-v0.1.0" }
+```
+
+`cmbd-local` by default runs on the processor, with the model download
+(`download`) and the prebuilt ONNX Runtime (`static-runtime`); GPU and NPU
+providers are features (`webgpu`, `cuda`, `openvino`, ...), see
+[docs/cmbd/accelerators.md](docs/cmbd/accelerators.md). The model is fetched by
+the explicit call `LocalEmbedder::download(dir, Variant::Q4, threads)`;
+`from_dir` only opens what is there. `cmbd` alone and `cmbd-cloudflare` need no
+ONNX Runtime.
+
+**Threads.** `--threads N` of `cdcs`, `Options::threads` of `cdcs` and
+`cmbd-local`, and the `threads` argument of `LocalEmbedder` set the CPU threads
+of the runtime. The default is `0`, which leaves it to the runtime: ONNX
+Runtime then takes all processors at once. llama.cpp takes its own default (4
+threads in the pinned version). On a machine that does other work, set a number.
 
 ## Runtimes
 
@@ -105,8 +177,7 @@ redirect leaves the socket.
 - no auth and no credentials sent or stored: an endpoint with `user@` in it
   is refused
 - no hardware detection or back-end selection in the `cair` program (that is
-  `chws`; `chws`, `cmbd` and `ctts` are to become packages of this repository
-  and keep their names, and are not here yet)
+  the package `chws`)
 - no wiring into `cai` yet
 
 ## Build and check
@@ -116,9 +187,14 @@ cargo build --locked
 cargo fmt --all -- --check
 cargo clippy --all-targets --locked -- -D warnings
 cargo test --locked --all-targets
+cargo test --locked -p cnnx    # and so on for the packages outside the default members
 cair --version   # cair 0.1.0
 cair version     # cair 0.1.0
 ```
+
+These cover the default members and run no model. `.ci/verify.sh` checks every
+package, including tests that fetch and run real models; its job (`packages`)
+is started by hand only (`.ci/ccid.toml` says why).
 
 ## Release
 

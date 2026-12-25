@@ -2,14 +2,14 @@
 
 Hardware selector for local models: probes the machine, picks a back end and a device, and keeps the model files in one store.
 
-One workspace, four crates:
+Four packages of [cair](../../README.md):
 
 - `chws`: the selector. Hardware probing, the back-end interface, device selection with fallback, the model store, conformance tests for back ends.
 - `cnnx`: the ONNX back end.
 - `cggf`: the GGUF back end.
 - `cmlx`: the MLX back end.
 
-Licensed under `LGPL-3.0-only WITH LGPL-3.0-linking-exception`; see `LICENSE.md`.
+Licensed under `LGPL-3.0-only WITH LGPL-3.0-linking-exception`; see `../../LICENSE`.
 
 ## What it is for
 
@@ -38,14 +38,14 @@ cnnx (onnx), request auto: running on webgpu
 | `cggf` | working for embedding models and for scores of answer tokens of language models, behind `--features llama`; CPU measured | cmake, a C++ compiler, libclang |
 | `cmlx` | interface, the Apple-silicon rule and a clear "not available on this platform"; no MLX call | Rust |
 
-Read `docs/DESIGN.md` (the interface, how a library uses it, the porting note
-for cmbd, ctts and cstt) and `docs/BACKENDS.md` (what running GGUF and MLX from
+Read [DESIGN.md](DESIGN.md) (the interface, how a library uses it, the porting note
+for cmbd, ctts and cstt) and [BACKENDS.md](BACKENDS.md) (what running GGUF and MLX from
 Rust takes today, with licences).
 
 ## Try it
 
 ```sh
-cargo test --workspace                                   # no hardware, no model, no network
+cargo test -p chws -p cnnx -p cggf -p cmlx               # no hardware, no model, no network
 cargo run -p cnnx --example report                       # this machine, this build
 cargo run -p cnnx --example report --features webgpu     # with the GPU provider
 cargo run -p cnnx --example library                      # how a library uses chws

@@ -2,7 +2,8 @@
 
 Found while moving `cmbd-local` onto chws and cnnx (rev `f0cfdbd`). All three
 are closed by chws rev `3e5443b`; each item says what was done here before and
-what replaced it. cmbd now pins rev `30d19ee`, which is that code plus a fix to
+what replaced it. cmbd then pinned rev `30d19ee` (both are now packages of one repository),
+which is that code plus a fix to
 `Store::fetch_from`: fetchers of one file at the same time no longer share a
 partial file.
 

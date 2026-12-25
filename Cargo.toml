@@ -12,9 +12,44 @@ name = "cair"
 path = "src/bin/cair.rs"
 
 [workspace]
-# `cdcs` is a package of cair for local decision models; plain `cargo build|test|clippy` covers it too.
-members = ["crates/cdcs"]
-default-members = [".", "crates/cdcs"]
+# The libraries for local models are packages of cair; their names are their own.
+members = ["crates/*"]
+# What a plain `cargo build|test|clippy` covers: the packages that need no
+# native code beyond the TLS of `cair` and no download at build time. The others
+# fetch ONNX Runtime (`cnnx`, `cmbd-local`, `cmbd-conformance`, `ctts-local`,
+# `ctts-lab`) or compile espeak-ng (`ctts-lab`); name them with `-p`.
+default-members = [
+  ".",
+  "crates/cdcs",
+  "crates/cggf",
+  "crates/chws",
+  "crates/cmbd",
+  "crates/cmbd-cloudflare",
+  "crates/cmbd-tokens",
+  "crates/cmlx",
+  "crates/ctts",
+]
+resolver = "3"
+
+# Of the packages that came from chws, cmbd and ctts.
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.88"
+license = "LGPL-3.0-only WITH LGPL-3.0-linking-exception"
+repository = "https://git.corbet.ch/corbet-ai/cair.git"
+publish = false
+
+[workspace.dependencies]
+cggf = { path = "crates/cggf", version = "0.0.0" }
+chws = { path = "crates/chws", version = "0.0.0" }
+cmbd = { path = "crates/cmbd", version = "0.0.0" }
+cnnx = { path = "crates/cnnx", version = "0.0.0", default-features = false }
+ctts = { path = "crates/ctts", version = "0.0.0" }
+half = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
 
 [dependencies]
 anyhow = "1.0.105"
@@ -37,7 +72,15 @@ unsafe_code = "forbid"
 [lints.clippy]
 all = { level = "warn", priority = -1 }
 
-# For the GGUF back end of cdcs, as in chws: llama.cpp 1579b02, which the last
-# published llama-cpp-2 (0.1.161) lacks. Drop it when chws drops it.
+# Dependencies are compiled optimised even in dev/test builds: running models
+# and tokenising a large vocabulary in the tests are unusably slow otherwise.
+[profile.dev.package."*"]
+opt-level = 2
+
+# llama.cpp 1579b02: the one of llama-cpp-2 0.1.161, the last published
+# release, cannot load hybrid Qwen 3.5 files with the tensor `ssm_beta_alpha`.
+# While this patch stands, `cggf` cannot be published to a registry, and a
+# workspace that turns on `cggf/llama` or `cdcs/gguf` from outside repeats it.
+# Drop it once a release after 0.1.161 is on crates.io.
 [patch.crates-io]
 llama-cpp-2 = { git = "https://github.com/utilityai/llama-cpp-rs.git", rev = "fb453e222eb4be31d09e9908af2e3124495bcc3e" }

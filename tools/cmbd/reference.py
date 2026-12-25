@@ -10,7 +10,7 @@ import numpy as np, onnxruntime as ort
 from tokenizers import Tokenizer
 
 model_dir, out = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
-root = pathlib.Path(__file__).resolve().parent.parent
+root = pathlib.Path(__file__).resolve().parents[2]
 texts = [t["text"] for t in json.loads((root / "fixtures/texts.json").read_text())]
 tok = Tokenizer.from_file(str(model_dir / "tokenizer.json"))
 o = ort.SessionOptions(); o.intra_op_num_threads = 4

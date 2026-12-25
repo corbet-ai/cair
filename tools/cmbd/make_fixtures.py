@@ -77,6 +77,6 @@ for role, d in T.items():
 for lang, role, text in extra:
     out.append(dict(id=f"{role}-{lang}", lang=lang, text=text))
 assert len(out) == 50
-p = pathlib.Path(__file__).resolve().parent.parent / "fixtures" / "texts.json"
+p = pathlib.Path(__file__).resolve().parents[2] / "fixtures" / "texts.json"
 p.write_text(json.dumps(out, ensure_ascii=False, indent=1) + "\n")
 print(len(out), "texts ->", p)

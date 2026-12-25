@@ -18,6 +18,6 @@ Q = {
  "mechanical": dict(en="engineer designing machines", de="Ingenieur für die Konstruktion von Maschinen", fr="ingénieur de conception de machines", it="ingegnere per la progettazione di macchine"),
 }
 out = [dict(id=f"{r}-{l}", role=r, lang=l, text=t) for r, d in Q.items() for l, t in d.items()]
-p = pathlib.Path(__file__).resolve().parent.parent / "fixtures" / "queries.json"
+p = pathlib.Path(__file__).resolve().parents[2] / "fixtures" / "queries.json"
 p.write_text(json.dumps(out, ensure_ascii=False, indent=1) + "\n")
 print(len(out), "queries")

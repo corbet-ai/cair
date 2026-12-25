@@ -52,7 +52,7 @@ export AR_x86_64_unknown_linux_musl="$musl_cc/bin/x86_64-unknown-linux-musl-ar"
 export CFLAGS_x86_64_unknown_linux_musl="-ffile-prefix-map=$work=/src -ffile-prefix-map=${cargo_home}=/cargo"
 grep -q "^version = \"$CIDR_RELEASE_VERSION\"$" "$work/Cargo.toml" || { echo "Cargo.toml does not say version $CIDR_RELEASE_VERSION" >&2; exit 1; }
 rustc -vV >&2
-cargo build --locked --release --target "$target"
+cargo build --locked --release -p cair --target "$target"
 
 out="$CIDR_RELEASE_DIR/cair-v${CIDR_RELEASE_VERSION}-$target"
 mkdir -p "$CIDR_RELEASE_DIR"

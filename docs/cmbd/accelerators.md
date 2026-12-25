@@ -93,7 +93,7 @@ is the new route. Provenance does not depend on the device (`backend` stays
 
 `select::select(request, platform, backend, model, options, verify)` is the only
 code that decides. It lives in the common library
-[chws](https://git.corbet.ch/corbet-ai/chws.git) together with the plan
+[chws](../chws/README.md) together with the plan
 (`device`), the hardware look (`probe`) and the model store; `cmbd-local`
 re-exports them under their old paths (`cmbd_local::select`, `device`, `probe`).
 The ONNX Runtime providers, one per accelerator behind the feature that builds

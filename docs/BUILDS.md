@@ -29,4 +29,5 @@ Still needed before anyone can say "it works there":
 3. Runners for the two systems in CI, and release files for them.
 
 To repeat: `cargo check --locked --all-targets --target <target> -p cair`, the
-same with `-p cdcs --features onnx`; `chws` and `cnnx` in their own repository.
+same with `-p cdcs --features onnx` (`chws` and `cnnx` were then in a
+repository of their own; now `-p chws -p cnnx`).

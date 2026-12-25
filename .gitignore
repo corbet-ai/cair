@@ -1,1 +1,11 @@
 /target
+/target-gpu
+/target-norm
+/models/
+/out/
+*.swp
+dependency-metadata.json
+__pycache__/
+/result
+node_modules/
+/.cache/

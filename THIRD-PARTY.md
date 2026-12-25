@@ -1,8 +1,7 @@
-# Third-party material
+# Third-party material of the speech packages
 
-ctts itself is `LGPL-3.0-only WITH LGPL-3.0-linking-exception` (see
-`LICENSE.md`). This file lists what else is in the repository or is fetched
-by the library, with the licence identifiers their sources state.
+`ctts`, `ctts-local` and `ctts-lab` are `LGPL-3.0-only WITH LGPL-3.0-linking-exception` (see
+`LICENSE`). This file lists what else they carry in the repository or fetch, with the licence identifiers their sources state.
 
 ## In the repository
 
@@ -20,7 +19,7 @@ by the library, with the licence identifiers their sources state.
 | `tinyvoca-en/g2p.json`, `g2p.npz`, `config.json` | same | Apache-2.0 |
 | `tinyvoca-de/model.onnx`, `model.json`, `g2p.onnx`, `g2p.json` | `apptor/apptor-tiny-tts` | Apache-2.0 |
 
-`chws` and `cnnx` (git dependencies from git.corbet.ch, `LGPL-3.0-only WITH LGPL-3.0-linking-exception`) bring the model store and the ONNX back end. The ONNX Runtime binaries come in through the `ort` crate (MIT or Apache-2.0)
+`chws` and `cnnx` (packages of this repository, `LGPL-3.0-only WITH LGPL-3.0-linking-exception`) bring the model store and the ONNX back end. The ONNX Runtime binaries come in through the `ort` crate (MIT or Apache-2.0)
 and Microsoft's ONNX Runtime (MIT); the WebGPU feature adds Dawn (BSD-3-Clause).
 
 ## Only in `ctts-lab` (not shipped), for the comparison

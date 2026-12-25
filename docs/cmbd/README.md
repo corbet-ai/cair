@@ -5,14 +5,14 @@ that always carries its provenance, one conformance suite that every backend
 must pass. The default model is **EmbeddingGemma 2** (Google DeepMind,
 Apache-2.0): 768 dimensions, Matryoshka 512/256/128, 8,192-token context.
 
-License: LGPL-3.0-only WITH LGPL-3.0-linking-exception (see `LICENSE.md`).
+License: LGPL-3.0-only WITH LGPL-3.0-linking-exception (see `../../LICENSE`).
 
 | Part | What |
 | --- | --- |
 | `crates/cmbd` | Core (includes `chunk`: token-aware, section-aware chunking of long texts, `CHUNKER_VERSION`): `Embedder`, `Vector`, `Provenance`, compatibility rules, Matryoshka truncation, int8/f16 conversion, `.cmbv` vector files, model preset, prompts, cost `Meter` hook |
 | `crates/cmbd-cloudflare` | Backend: Cloudflare Workers AI over REST, metered cost on every result |
 | `crates/cmbd-tokens` | The EmbeddingGemma 2 tokenizer as a `TokenCounter` (no ONNX runtime); length is always counted in tokens |
-| `crates/cmbd-local` | Backend: EmbeddingGemma 2 on ONNX Runtime on the best hardware the device has (GPU, NPU or CPU, chosen and checked at run time, see `docs/accelerators.md`); first-run model download. Device selection, the model store and the ONNX Runtime providers are the common libraries `chws` and `cnnx` |
+| `crates/cmbd-local` | Backend: EmbeddingGemma 2 on ONNX Runtime on the best hardware the device has (GPU, NPU or CPU, chosen and checked at run time, see [accelerators.md](accelerators.md)); first-run model download. Device selection, the model store and the ONNX Runtime providers are the common libraries `chws` and `cnnx` |
 | `packages/cmbd-web` | Backend: browser and Node, transformers.js (WebGPU, WASM fallback), same provenance |
 | `crates/cmbd-conformance` | The suite: 50 fixture texts, 48 relevance queries, a recorded reference, agreement metrics, `cmbd-bench` |
 | `fixtures/` | `texts.json`, `reference/` (full-precision vectors), `golden/` (byte-exact shrunk/quantised sets), `baseline/` (30 texts per variant on the CPU and WebGPU, and timings, recorded before the move onto chws) |
@@ -22,12 +22,13 @@ Nothing is published to crates.io or npm yet; the crates and the package are
 
 ## Quick start
 
-Nothing is published to a registry, so depend on the Git repository:
+Nothing is published to a registry, so depend on the Git repository (the
+packages of [cair](../../README.md), at a release tag or a commit):
 
 ```toml
 [dependencies]
-cmbd = { git = "https://git.corbet.ch/corbet-ai/cmbd.git" }
-cmbd-local = { git = "https://git.corbet.ch/corbet-ai/cmbd.git" }
+cmbd = { git = "https://git.corbet.ch/corbet-ai/cair.git" }
+cmbd-local = { git = "https://git.corbet.ch/corbet-ai/cair.git" }
 ```
 
 ## Embedding a text
@@ -186,7 +187,7 @@ no prefix anywhere; `PromptScheme::CARD`: `search_query` prefix on queries,
 section**; the library default today is `none`.
 
 Setup: the 50 fixture texts are the corpus; `fixtures/queries.json` has 48 short
-queries (12 roles x 4 languages, `tools/make_queries.py`); a query's relevant
+queries (12 roles x 4 languages, `tools/cmbd/make_queries.py`); a query's relevant
 documents are the four texts of its role (one per language). Full-precision
 local model as reference, CPU. Tool: `cmbd-bench prompts <model-dir> fp32 q8 q4`.
 
@@ -252,7 +253,7 @@ official checkpoint) on ONNX Runtime. `from_dir` and `download` run on the CPU;
 `npu`, `cpu` or one accelerator) and pick the best accelerator that opens and
 whose vectors pass a built-in canary, falling back step by step to the CPU; the
 choice and the reason for every earlier candidate are in `selection()`.
-`docs/accelerators.md` has the survey of methods, the conformance and speed per
+[accelerators.md](accelerators.md) has the survey of methods, the conformance and speed per
 device (q4 on an AMD RX 6800 through WebGPU: 4.9 ms per passage against 64.5 ms
 on 4 CPU threads, vectors equal to the CPU's) and what a release must carry
 beside its binary. Builds: `Fp32`, `Fp16`, `Q8`, `Q4`,
@@ -334,7 +335,7 @@ as true neighbours), plus two further English texts. No real people or
 companies.
 
 `fixtures/reference/embeddinggemma-2.fp32.cmbv` is the reference: the
-full-precision `model.onnx` run with onnxruntime on CPU (`tools/reference.py`),
+full-precision `model.onnx` run with onnxruntime on CPU (`tools/cmbd/reference.py`),
 no prompt, 768 f32. Every backend embeds the 50 texts once and is compared
 text by text:
 
@@ -364,7 +365,7 @@ a mock.
 Run it:
 
 ```sh
-cargo test                               # unit, mock, golden, conformance on q4 (downloads 207 MB once)
+cargo test -p cmbd -p cmbd-cloudflare -p cmbd-local -p cmbd-conformance   # unit, mock, golden, conformance on q4 (downloads 207 MB once)
 CMBD_VARIANTS=q4,q8 cargo test -p cmbd-conformance --test local
 cd packages/cmbd-web && npm ci && node --test test/vector.test.js   # JS arithmetic == Rust bytes
 CMBD_WEB_MODELS=<dir> node --test test/embed.test.js                # JS backend vs reference
@@ -384,7 +385,7 @@ top-10 overlap mean 0.996, min 0.9. So Workers AI serves the full-precision
 model, and the local builds can be checked against real cloud vectors; the
 conformance test asserts both references (`cmbd_conformance::bar(variant,
 reference)`; against Workers AI the unquantised builds are held to a top-10
-overlap of 0.99 / 0.8, which is what they measure, see `docs/accelerators.md`).
+overlap of 0.99 / 0.8, which is what they measure, see [accelerators.md](accelerators.md)).
 `tests/accel.rs` runs every accelerator that opens on the machine through the
 same bars.
 
@@ -501,17 +502,15 @@ lossless" and 128 "degrades" on its tasks.
 
 ## CI
 
-`.forgejo/workflows/*.yml` are generated by `ccid render` from `.ci/ccid.toml`,
-like the sibling repositories. `.ci/verify.sh` runs the first-party check,
-rustfmt, clippy `-D warnings`, `cargo test --locked` (which includes the Cloudflare
-mock, the golden files and the conformance suite on the local backend with the
-q4 model cached in `~/.cache/cmbd` on the runner) and the JS arithmetic test.
-It runs on pushes to `main` and on pull requests. The model-backed JS conformance and the
-browser test are manual (they need the model and a browser).
+The push job of cair covers `cmbd`, `cmbd-cloudflare` (with its mock) and
+`cmbd-tokens`. `cmbd-local` and `cmbd-conformance`, which run the real model on
+ONNX Runtime (q4, cached in `~/.cache/cmbd`), and the JS arithmetic test are in
+`.ci/verify.sh`, whose job is started by hand. The model-backed JS conformance
+and the browser test are manual too (they need the model and a browser).
 
 ## Regenerating fixtures
 
-`python3 tools/make_fixtures.py` rewrites `texts.json`. `tools/reference.py`
+`python3 tools/cmbd/make_fixtures.py` rewrites `texts.json`. `tools/cmbd/reference.py`
 (onnxruntime, tokenizers, numpy) records the reference from the fp32 model;
 `CMBD_BLESS=1 cargo test -p cmbd-conformance --test golden` rewrites the golden
 files. Changing any of them is a deliberate, reviewed act: they define what
