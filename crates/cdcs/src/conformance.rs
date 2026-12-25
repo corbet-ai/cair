@@ -180,6 +180,13 @@ pub fn check(d: &dyn Decider, cases: &[Case], bars: Bars) -> Result<Report, Stri
             Question::one_of("Which?", vec![Choice::new("a", "x"), Choice::new("b", "x")]),
             "two options of one explanation",
         ),
+        (
+            Question::one_of(
+                "Which?",
+                vec![Choice::new("a", "x"), Choice::new("b", " x ")],
+            ),
+            "two explanations that differ only in outer blanks",
+        ),
         (Question::yes_no(" "), "a question without text"),
     ] {
         match d.decide("A cat.", &q) {

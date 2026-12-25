@@ -35,7 +35,12 @@ cdcs --list                                    # the declared models
 cdcs --model ID [--models DIR] [--fetch] [--device auto] [--threads N] < in.jsonl > out.jsonl
 ```
 
-Not built yet; the format below is what it will take and give.
+The program is built with the feature that gives its models (`gguf`, `onnx`
+or both):
+
+```sh
+cargo build --release -p cdcs --features gguf,onnx
+```
 
 `--model` is required; there is no default. `ID` is one of `--list`. `--models`
 is the model directory (default: `CDCS_MODEL_CACHE`, else
@@ -105,8 +110,9 @@ A line that cannot be answered gives this instead, and the next line is read:
 | `standin::StandIn` | a back end without a model, for tests; its answers mean nothing | nothing |
 | `nli::Nli` | decisions with an entailment model behind a `chws::Session` | a session and a tokenizer |
 | `onnx` (feature `onnx`) | the entailment model below on ONNX Runtime through `chws`/`cnnx` | ONNX Runtime (fetched at build time), the model files |
-| `tdecision::TDecision` | decisions with a model that answers with an option letter, behind a `chws::Session` | a session and the model's vocabulary |
-| `gguf` (feature `gguf`) | the T-Decision model below on llama.cpp through `chws`/`cggf` | cmake, a C++ compiler, libclang (llama.cpp is compiled), the model file |
+| `letter::LetterModel` | decisions with a model that answers with an option letter, behind a `chws::Session`; each model's prompt is in `tdecision`, `h2o` or `nemotron` | a session and the model's vocabulary |
+| `lines::answer` | the line format of the program | a `Decider` |
+| `gguf` (feature `gguf`) | the three letter models below on llama.cpp through `chws`/`cggf` | cmake, a C++ compiler, libclang (llama.cpp is compiled), the model file |
 
 A state that does not fit what the model reads at once for the question is
 `Error::StateTooLong`. An entailment model reads one option at a time, a
@@ -117,7 +123,7 @@ Each option of an answer has two numbers. `probability` compares the options
 with each other: they sum to 1, so one of them is always the largest, also
 when the model supports none. `model_probability` is what the model itself
 gave that option before the comparison (entailment for `nli::Nli`, the
-probability of the option's letter for `tdecision::TDecision`), `None` where a
+probability of the option's letter for `letter::LetterModel`), `None` where a
 back end has no such number; when it is small for every option, the
 largest `probability` means little. Neither is calibrated.
 
@@ -127,6 +133,7 @@ largest `probability` means little. Neither is calibrated.
 |---|---|---|
 | `HORIZON_SMALL_FP32` / `Q8` (ONNX) | choosing one of N, an ordered level or yes/no about short CV and job-ad texts | whether cited text supports a statement |
 | `T_DECISION_0_8B` (GGUF) | the same questions | whether cited text supports a statement |
+| `H2O_LIGHTNING_4B`, `NEMOTRON_3_5_DECISION_8B` (GGUF) | no figures recorded here | accuracy, calibration, speed |
 
 Do not take either as a judge of support (does this text say what a claim says
 it does). A separate measurement of that task, on 217 cases and not repeated
@@ -134,7 +141,19 @@ here, found decision models of about 1 GB at best at 52 %, where answering
 "supported" every time gives 42 %. A model that does well on the questions
 above can be useless there: measure on your own task before you rely on it.
 
-## The GGUF model
+## The GGUF models
+
+| Id | Constant in `gguf` | File | Longest prompt | Licence |
+|---|---|---|---|---|
+| `t-decision-1-0.8b-q8` | `T_DECISION_0_8B` | 1.3 GB | 4096 tokens | Apache-2.0 |
+| `h2o-lightning-4b-q8` | `H2O_LIGHTNING_4B` | 4.5 GB | 8192 tokens | Apache-2.0 |
+| `nemotron-3.5-decision-8b-q8` | `NEMOTRON_3_5_DECISION_8B` | 9.0 GB | 8192 tokens | OpenMDW-1.1 |
+
+The files come from the model's maker on Hugging Face, except Nemotron's: it is
+a GGUF conversion by `dbirks`, not by NVIDIA. No model takes the words given
+for yes and no. All take at most 26 options.
+
+### T-Decision
 
 `t-tech/T-Decision-1-0.8B-GGUF` at revision `03bbed48` (Apache-2.0), int8
 weights, 1.3 GB, `gguf::T_DECISION_0_8B`.
@@ -158,8 +177,7 @@ busy machine:
 | time per question, middle / 95th percentile | 0.6 / 1.9 s | 0.4 / 0.5 s |
 
 The order of the options is part of the prompt, so it moves the numbers: by up
-to 0.015 on the two questions of the test. At most 26 options. The words given
-for yes and no are not used; the model has its own. Only the processor has been
+to 0.015 on the two questions of the test. Only the processor has been
 run; `auto` chooses it, and a GPU is used only when named.
 
 Building it needs `llama.cpp` newer than the last published `llama-cpp-2`

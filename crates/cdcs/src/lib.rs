@@ -120,7 +120,7 @@ impl Question {
             Question::YesNo {
                 words: Some([y, n]),
                 ..
-            } if y == n => bad("yes and no are the same word"),
+            } if y.trim() == n.trim() => bad("yes and no are the same word"),
             Question::YesNo { .. } => Ok(()),
             Question::OneOf { options, .. } => {
                 if options.len() < 2 {
@@ -140,7 +140,10 @@ impl Question {
                         return bad("two options have the same name");
                     }
                     // They would tie, and the order would decide the best.
-                    if options[..i].iter().any(|p| p.explanation == o.explanation) {
+                    if options[..i]
+                        .iter()
+                        .any(|p| p.explanation.trim() == o.explanation.trim())
+                    {
                         return bad("two options have the same explanation");
                     }
                 }
