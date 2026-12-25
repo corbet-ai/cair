@@ -2,7 +2,7 @@
 //! character and one per special token.
 
 use cdcs::letter::{Format, LetterModel, PromptEncoder, letter_ids};
-use cdcs::{Choice, Decider, Question, h2o, nemotron};
+use cdcs::{Choice, Decider, Error, Question, h2o, nemotron};
 use chws::{Session, Tensor, TensorInfo};
 
 const SPECIAL: [&str; 5] = [
@@ -104,19 +104,70 @@ impl Session for FirstIsBest {
     }
 }
 
-fn yes(format: Format) -> f64 {
-    let model = LetterModel {
+/// Raw scores above 0 where log-probabilities belong.
+struct RawScores;
+
+impl Session for RawScores {
+    fn inputs(&self) -> Vec<TensorInfo> {
+        vec![]
+    }
+    fn outputs(&self) -> Vec<TensorInfo> {
+        vec![]
+    }
+    fn run(&self, _: &[(&str, &Tensor)], _: &[&str]) -> Result<Vec<(String, Tensor)>, String> {
+        let t = Tensor::f32(vec![1, 2], vec![5.0, 2.0]).unwrap();
+        Ok(vec![("answer_logprobs".into(), t)])
+    }
+}
+
+fn letter_model(format: Format, session: Box<dyn Session>) -> LetterModel {
+    LetterModel {
         format,
-        session: Box::new(FirstIsBest),
+        session,
         encoder: Box::new(Characters),
         letters: letter_ids(&Characters).unwrap(),
         max_tokens: 4096,
         model: "m".into(),
         backend: "b".into(),
         device: "cpu".into(),
-    };
+    }
+}
+
+fn yes(format: Format) -> f64 {
+    let model = letter_model(format, Box::new(FirstIsBest));
     let decision = model.decide("s", &Question::yes_no("q?")).unwrap();
     decision.probability("yes").unwrap()
+}
+
+#[test]
+fn a_score_above_zero_is_no_log_probability() {
+    let model = letter_model(Format::TDecision, Box::new(RawScores));
+    let answer = model.decide("s", &Question::yes_no("q?"));
+    assert!(matches!(answer, Err(Error::Backend(_))), "{answer:?}");
+}
+
+#[test]
+fn what_nemotron_drops_does_not_count_as_text() {
+    let model = letter_model(Format::Nemotron, Box::new(FirstIsBest));
+    let answer = model.decide("\u{f0000}", &Question::yes_no("q?"));
+    assert_eq!(answer, Err(Error::EmptyState));
+    let question = Question::one_of(
+        "q?",
+        vec![Choice::new("a", "x"), Choice::new("b", "x\u{f0001}")],
+    );
+    let answer = model.decide("s", &question);
+    assert!(
+        matches!(answer, Err(Error::InvalidQuestion(_))),
+        "{answer:?}"
+    );
+}
+
+#[test]
+fn nemotron_reads_a_long_run_of_openers_at_once() {
+    let state = "[<".repeat(250_000);
+    let start = std::time::Instant::now();
+    nemotron::prompt(&Characters, &state, &Question::yes_no("q?"));
+    assert!(start.elapsed().as_secs() < 30);
 }
 
 #[test]

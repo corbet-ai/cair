@@ -94,6 +94,9 @@ impl Format {
     }
 }
 
+/// The most a log-probability may be above 0 by rounding.
+const ROUNDING: f32 = 1e-4;
+
 /// A decider over a letter model.
 pub struct LetterModel {
     pub format: Format,
@@ -146,7 +149,14 @@ impl Decider for LetterModel {
 
     fn decide(&self, state: &str, question: &Question) -> Result<Decision, Error> {
         question.validate()?;
-        if state.trim().is_empty() {
+        // Nemotron's prompt drops two characters; what is left must still be
+        // a question and a state.
+        let mut read = state.to_string();
+        if self.format == Format::Nemotron {
+            crate::nemotron::shown(question).validate()?;
+            read = crate::nemotron::clean(state);
+        }
+        if read.trim().is_empty() {
             return Err(Error::EmptyState);
         }
         let n = question.names().len();
@@ -170,10 +180,14 @@ impl Decider for LetterModel {
             .iter()
             .map(|&s| (f64::from(s - top) / temperature).exp())
             .collect();
-        // Out of the whole vocabulary; rounding must not take it above 1.
+        // Out of the whole vocabulary; rounding must not take it above 1. A
+        // score further above 0 is no log-probability and stays, to be refused.
         let mut own: Vec<f64> = scores
             .iter()
-            .map(|&s| f64::from(s).exp().min(1.0))
+            .map(|&s| {
+                let p = f64::from(s).exp();
+                if s <= ROUNDING { p.min(1.0) } else { p }
+            })
             .collect();
         if matches!(question, Question::YesNo { .. }) && self.format.no_comes_first() {
             weights.reverse();

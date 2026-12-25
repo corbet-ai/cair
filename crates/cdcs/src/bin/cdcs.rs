@@ -3,6 +3,7 @@
 
 use cdcs::Decider;
 use chws::{DeviceRequest, Pack, Store};
+use std::io::Write;
 use std::process::ExitCode;
 
 const USAGE: &str = "usage: cdcs --list
@@ -65,9 +66,19 @@ fn declared() -> Vec<Declared> {
     all
 }
 
+/// Write `text` to standard output; a failure to write is said, not a panic.
+fn print(text: &str) -> Result<bool, String> {
+    let mut out = std::io::stdout().lock();
+    out.write_all(text.as_bytes())
+        .and_then(|()| out.flush())
+        .map_err(|e| e.to_string())?;
+    Ok(true)
+}
+
 /// Whether every line was answered.
 fn run() -> Result<bool, String> {
     let (mut name, mut dir, mut fetch, mut list) = (None, None, false, false);
+    let (mut help, mut run_flag) = (false, None);
     let mut settings = Settings {
         device: DeviceRequest::Auto,
         threads: 0,
@@ -77,6 +88,12 @@ fn run() -> Result<bool, String> {
         let a = a.to_string_lossy().into_owned();
         let mut value = || args.next().ok_or(format!("{a} needs a value\n{USAGE}"));
         let mut text = || value()?.into_string().map_err(|_| format!("{a}: not text"));
+        if matches!(
+            a.as_str(),
+            "--model" | "--models" | "--device" | "--threads" | "--fetch"
+        ) {
+            run_flag = Some(a.clone());
+        }
         match a.as_str() {
             "--model" => name = Some(text()?),
             "--models" => dir = Some(value()?),
@@ -86,19 +103,23 @@ fn run() -> Result<bool, String> {
             }
             "--fetch" => fetch = true,
             "--list" => list = true,
-            "--help" | "-h" => {
-                println!("{USAGE}");
-                return Ok(true);
-            }
+            "--help" | "-h" => help = true,
             _ => return Err(format!("unknown argument {a}\n{USAGE}")),
         }
     }
+    if help {
+        return print(&format!("{USAGE}\n"));
+    }
     let mut models = declared();
     if list {
-        for m in &models {
-            println!("{}\t{} bytes\t{}", m.id, m.pack.size(), m.revision);
+        if let Some(flag) = run_flag {
+            return Err(format!("--list takes no {flag}\n{USAGE}"));
         }
-        return Ok(true);
+        let lines: String = models
+            .iter()
+            .map(|m| format!("{}\t{} bytes\t{}\n", m.id, m.pack.size(), m.revision))
+            .collect();
+        return print(&lines);
     }
     let name = name.ok_or(format!("--model is needed\n{USAGE}"))?;
     let i = models.iter().position(|m| m.id == name).ok_or_else(|| {

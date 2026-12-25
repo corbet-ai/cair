@@ -20,6 +20,12 @@ fn it_says_why_it_cannot_start() {
         (&["--model", "none"][..], "no model \"none\""),
         (&["--threads", "many"][..], "--threads"),
         (&["--models"][..], "needs a value"),
+        (
+            &["--list", "--model", "none"][..],
+            "--list takes no --model",
+        ),
+        (&["--list", "--fetch"][..], "--list takes no --fetch"),
+        (&["--help", "--nonsense"][..], "unknown argument"),
     ] {
         let out = cdcs(args);
         assert_eq!(out.status.code(), Some(2), "{args:?}");
