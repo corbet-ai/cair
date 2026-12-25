@@ -50,7 +50,9 @@ musl_cc=$(nix --extra-experimental-features 'nix-command flakes' build --no-link
 export CC_x86_64_unknown_linux_musl="$musl_cc/bin/x86_64-unknown-linux-musl-gcc"
 export AR_x86_64_unknown_linux_musl="$musl_cc/bin/x86_64-unknown-linux-musl-ar"
 export CFLAGS_x86_64_unknown_linux_musl="-ffile-prefix-map=$work=/src -ffile-prefix-map=${cargo_home}=/cargo"
-grep -q "^version = \"$CIDR_RELEASE_VERSION\"$" "$work/Cargo.toml" || { echo "Cargo.toml does not say version $CIDR_RELEASE_VERSION" >&2; exit 1; }
+# The version of the package cair, not the one of the workspace's other packages.
+package_version=$(sed -n '/^\[package\]/,/^\[workspace/s/^version = "\(.*\)"$/\1/p' "$work/Cargo.toml")
+[ "$package_version" = "$CIDR_RELEASE_VERSION" ] || { echo "Cargo.toml does not say version $CIDR_RELEASE_VERSION" >&2; exit 1; }
 rustc -vV >&2
 cargo build --locked --release -p cair --target "$target"
 

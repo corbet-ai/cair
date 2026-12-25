@@ -365,7 +365,7 @@ a mock.
 Run it:
 
 ```sh
-cargo test -p cmbd -p cmbd-cloudflare -p cmbd-local -p cmbd-conformance   # unit, mock, golden, conformance on q4 (downloads 207 MB once)
+cargo test -p cmbd -p cmbd-cloudflare -p cmbd-tokens -p cmbd-local -p cmbd-conformance   # unit, mock, golden, conformance on q4 (downloads 207 MB once)
 CMBD_VARIANTS=q4,q8 cargo test -p cmbd-conformance --test local
 cd packages/cmbd-web && npm ci && node --test test/vector.test.js   # JS arithmetic == Rust bytes
 CMBD_WEB_MODELS=<dir> node --test test/embed.test.js                # JS backend vs reference

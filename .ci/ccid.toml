@@ -28,8 +28,8 @@ command = ["ccid:run-declared-checks"]
 [checks.verify]
 kind = "commands"
 commands = [["bash", ".ci/verify.sh"]]
-cache_tools = [["rustc", "-vV"], ["cargo", "--version"], ["git", "--version"], ["cmake", "--version"], ["python3", "--version"], ["pkg-config", "--version"], ["openssl", "version"]]
-cache_env = ["LIBCLANG_PATH", "PKG_CONFIG_PATH", "NIX_CFLAGS_COMPILE", "NIX_LDFLAGS", "LD_LIBRARY_PATH", "CHWS_MODELS"]
+cache_tools = [["rustc", "-vV"], ["cargo", "--version"], ["git", "--version"], ["cmake", "--version"], ["python3", "--version"], ["node", "--version"], ["pkg-config", "--version"], ["openssl", "version"]]
+cache_env = ["LIBCLANG_PATH", "PKG_CONFIG_PATH", "NIX_CFLAGS_COMPILE", "NIX_LDFLAGS", "LD_LIBRARY_PATH", "CHWS_MODELS", "CMBD_MODEL_CACHE", "CTTS_MODEL_CACHE", "BINDGEN_EXTRA_CLANG_ARGS", "NIX_CC"]
 cache_outputs = ["dependency-metadata.json"]
 
 [checks.advisories]

@@ -35,7 +35,9 @@ for cache in "$target_dir"/*/build/espeak-rs-sys/*/out/build/CMakeCache.txt; do
 done
 
 # Retain the exact committed graph used by all locked checks.
-cp Cargo.lock "${ARTIFACT_ROOT:?}/Cargo.lock"
+if [ -n "${ARTIFACT_ROOT:-}" ]; then
+  cp Cargo.lock "$ARTIFACT_ROOT/Cargo.lock"
+fi
 
 rustc --version
 cargo fmt --all --check
