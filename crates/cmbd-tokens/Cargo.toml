@@ -12,4 +12,4 @@ publish.workspace = true
 cmbd.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-tokenizers = { version = "0.22", default-features = false, features = ["fancy-regex"] }
+tokenizers = { version = "0.23", default-features = false, features = ["fancy-regex"] }
