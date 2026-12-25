@@ -14,6 +14,10 @@
 pub mod conformance;
 #[cfg(feature = "gguf")]
 pub mod gguf;
+pub mod h2o;
+pub mod letter;
+pub mod lines;
+pub mod nemotron;
 pub mod nli;
 #[cfg(feature = "onnx")]
 pub mod onnx;

@@ -26,6 +26,76 @@ let question = Question::one_of(
 let decision = decider.decide("Invoice 12 is still unpaid.", &question)?;
 ```
 
+## The program `cdcs`
+
+One question per line in, one answer per line out.
+
+```sh
+cdcs --list                                    # the declared models
+cdcs --model ID [--models DIR] [--fetch] [--device auto] [--threads N] < in.jsonl > out.jsonl
+```
+
+Not built yet; the format below is what it will take and give.
+
+`--model` is required; there is no default. `ID` is one of `--list`. `--models`
+is the model directory (default: `CDCS_MODEL_CACHE`, else
+`~/.cache/cdcs`); a model's files are in `DIR/ID/`. Without `--fetch` nothing
+touches the network. With it, the missing files of that one model are fetched
+from their pinned revision and checked against their SHA-256, and then the
+input is read. Files that are there are checked against the SHA-256 too.
+
+Input, one JSON object per line, UTF-8:
+
+```json
+{"id": "a1", "state": "text the question is about", "question": "Which team should read this?",
+ "options": [{"name": "billing", "explanation": "invoices and payments"},
+             {"name": "shipping", "explanation": "parcels and delivery"}]}
+```
+
+| Field | | |
+|---|---|---|
+| `state` | required | the text the question is about; whatever belongs to it goes into this one string |
+| `question` | required | the question |
+| `options` | optional | two or more, each `name` (the key of the answer) and `explanation` (one line, what choosing it means). Without `options` the question is answered `yes` or `no` |
+| `id` | optional | any JSON value, given back unchanged |
+
+An unknown field is an error, so that a misspelt `options` is not answered as
+yes/no. Blank lines are skipped.
+
+Output, one line per input line, in the same order, written as soon as it is
+known. `line` is the number of the input line, from 1.
+
+```json
+{"line": 1, "id": "a1",
+ "probabilities": [{"option": "billing", "probability": 0.98, "model_probability": 0.91},
+                   {"option": "shipping", "probability": 0.02, "model_probability": 0.02}],
+ "model": "ID", "revision": "03bbed48a65b0df9afcba4e767935ca888fa46e3", "backend": "cggf", "device": "cpu"}
+```
+
+`probabilities` are in the order of the options (`yes`, `no` for yes/no) and
+sum to 1. `model_probability` is explained below; a back end without such a
+number leaves it out. `revision` is the revision the model files are pinned to.
+
+A line that cannot be answered gives this instead, and the next line is read:
+
+```json
+{"line": 2, "id": "a2", "error": {"kind": "state-too-long", "message": "state too long: ..."}}
+```
+
+| `error.kind` | |
+|---|---|
+| `bad-line` | not a JSON object of the fields above |
+| `invalid-question` | for example one option only, two of the same name, more options than the model takes |
+| `empty-state` | `state` is empty |
+| `state-too-long` | it does not fit what the model reads at once; nothing was cut |
+| `backend` | the model failed on this line |
+
+| Exit code | |
+|---|---|
+| 0 | every line was answered |
+| 1 | at least one line has an `error` |
+| 2 | it could not start (arguments, unknown model, files missing or wrong, device) or could not read or write; the reason is on standard error |
+
 ## Parts
 
 | Part | What | Needs |

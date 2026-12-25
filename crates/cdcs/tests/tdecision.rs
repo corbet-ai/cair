@@ -1,7 +1,8 @@
 //! The letter-scoring way with a model that is a few lines of arithmetic.
 
 use cdcs::conformance::{Bars, Case, check};
-use cdcs::tdecision::{LETTERS, PromptEncoder, TDecision, content, letter_ids, prompt};
+use cdcs::letter::{Format, LetterModel};
+use cdcs::tdecision::{LETTERS, PromptEncoder, content, letter_ids, prompt};
 use cdcs::{Choice, Decider, Error, Question};
 use chws::{Session, Tensor, TensorInfo};
 use std::sync::{Arc, Mutex};
@@ -51,9 +52,10 @@ impl Session for FirstIsBest {
     }
 }
 
-fn model(max_tokens: usize) -> (TDecision, Seen) {
+fn model(max_tokens: usize) -> (LetterModel, Seen) {
     let seen = Seen::default();
-    let m = TDecision {
+    let m = LetterModel {
+        format: Format::TDecision,
         session: Box::new(FirstIsBest(seen.clone())),
         encoder: Box::new(Words),
         letters: letter_ids(&Words).unwrap(),

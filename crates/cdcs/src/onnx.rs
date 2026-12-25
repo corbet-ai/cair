@@ -20,6 +20,8 @@ pub use chws::device::AutoPolicy;
 #[derive(Clone, Copy, Debug)]
 pub struct Model {
     pub id: &'static str,
+    /// The revision the files are pinned to.
+    pub revision: &'static str,
     pub pack: Pack,
     /// The model file in the pack.
     pub file: &'static str,
@@ -97,6 +99,7 @@ const TOKENIZER: FileSpec = FileSpec {
 /// trained for this entailment form), full precision, 563 MB.
 pub static HORIZON_SMALL_FP32: Model = Model {
     id: "horizon-multilingual-zeroshot-small-fp32",
+    revision: "17af5f8a728d101ce33a9bffad227b0cd005e95e",
     pack: Pack {
         id: "horizon-multilingual-zeroshot-small-fp32",
         base_url: HORIZON_SMALL,
@@ -123,6 +126,7 @@ pub static HORIZON_SMALL_FP32: Model = Model {
 /// The same model with int8 weights, 268 MB: smaller, and not the same numbers.
 pub static HORIZON_SMALL_Q8: Model = Model {
     id: "horizon-multilingual-zeroshot-small-q8",
+    revision: "17af5f8a728d101ce33a9bffad227b0cd005e95e",
     pack: Pack {
         id: "horizon-multilingual-zeroshot-small-q8",
         base_url: HORIZON_SMALL,
