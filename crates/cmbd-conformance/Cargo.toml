@@ -1,0 +1,37 @@
+[package]
+name = "cmbd-conformance"
+description = "cmbd conformance suite: one fixture set, every backend, agreement metrics"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+cmbd.workspace = true
+cmbd-cloudflare = { path = "../cmbd-cloudflare" }
+cmbd-local = { path = "../cmbd-local", default-features = false }
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+chws.workspace = true
+cnnx.workspace = true
+tokenizers = { version = "0.22", default-features = false, features = ["fancy-regex"] }
+
+[features]
+# The same selectable build features as cmbd-local, forwarded so one workspace
+# command can test any of the execution-provider builds.
+default = ["download", "static-runtime", "webgpu"]
+download = ["cmbd-local/download"]
+static-runtime = ["cmbd-local/static-runtime"]
+load-dynamic = ["cmbd-local/load-dynamic"]
+webgpu = ["cmbd-local/webgpu"]
+cuda = ["cmbd-local/cuda"]
+tensorrt = ["cmbd-local/tensorrt"]
+directml = ["cmbd-local/directml"]
+coreml = ["cmbd-local/coreml"]
+openvino = ["cmbd-local/openvino"]
+migraphx = ["cmbd-local/migraphx"]
+qnn = ["cmbd-local/qnn"]

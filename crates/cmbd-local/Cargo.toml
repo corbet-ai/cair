@@ -1,0 +1,50 @@
+[package]
+name = "cmbd-local"
+description = "cmbd backend: EmbeddingGemma 2 on ONNX Runtime, on the best hardware the device has (GPU, NPU or CPU)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[features]
+# Default: the CPU, with first-run model download and the prebuilt static ONNX
+# Runtime: a binary that needs nothing beside it but libc and libstdc++.
+# Accelerators are opt-in, one line in the application's Cargo.toml:
+#   cmbd-local = { ..., features = ["webgpu"] }
+# `webgpu` covers AMD, Intel and NVIDIA GPUs through Vulkan (Linux), Direct3D
+# 12 (Windows) and Metal (macOS) and needs `libwebgpu_dawn` (12 MB) beside the
+# binary, see docs/accelerators.md. It builds on x86_64 Linux, x86_64 Windows
+# and aarch64 macOS, the targets ONNX Runtime ships a WebGPU build for.
+default = ["download", "static-runtime"]
+# First-run model download from Hugging Face (chws, ureq + rustls).
+download = ["chws/download", "cnnx/download"]
+
+# Execution providers, forwarded to cnnx. A prebuilt ONNX Runtime carries a
+# fixed set of them (see docs/accelerators.md), so on Linux the sets below are
+# alternatives: build one of `webgpu`, `openvino`, `migraphx`, `cuda`
+# (+`tensorrt`), or use `load-dynamic` with an ONNX Runtime library that has
+# several.
+webgpu = ["cnnx/webgpu"]
+cuda = ["cnnx/cuda"]
+tensorrt = ["cnnx/tensorrt"]
+directml = ["cnnx/directml"]
+coreml = ["cnnx/coreml"]
+openvino = ["cnnx/openvino"]
+migraphx = ["cnnx/migraphx"]
+qnn = ["cnnx/qnn"]
+
+# Do not link ONNX Runtime; load `libonnxruntime` at run time (set
+# `ORT_DYLIB_PATH`). Needed to carry several execution providers in one build.
+load-dynamic = ["cnnx/load-dynamic"]
+# Fetch the prebuilt static ONNX Runtime at build time (default). Disable it
+# together with `load-dynamic`, or to link your own build with `ORT_LIB_LOCATION`.
+static-runtime = ["cnnx/static-runtime"]
+
+[dependencies]
+cmbd.workspace = true
+chws.workspace = true
+cnnx.workspace = true
+serde_json.workspace = true
+tokenizers = { version = "0.22", default-features = false, features = ["fancy-regex"] }
