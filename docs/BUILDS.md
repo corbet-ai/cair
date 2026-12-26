@@ -33,7 +33,9 @@ and `llama-cpp-2` offers no safe way to give it a thread pool to keep, so it may
 be slower than a build with OpenMP.
 
 Tried on Linux: the cross build, the import list, the stack size, AVX2 in the
-code and no AVX-512 registers, two builds giving the same bytes. The release's
+code and no AVX-512 registers, two builds giving the same bytes, and under Wine
+(not Windows) `--version`, `--help`, `--list`, both refusals, from a folder with
+a space and an umlaut in its name. The release's
 Windows leg (`.ci/cdcs-windows-leg.sh`, on our offline Windows runner) is to try
 `--version`, `--help`, `--list`, the refusal of an unknown and of a missing
 model, from a folder with a space and an umlaut in its name. **It has not run
