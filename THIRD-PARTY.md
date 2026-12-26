@@ -28,3 +28,13 @@ Piper voices (MIT repository; per-voice data licences in their model cards),
 KittenTTS nano (Apache-2.0), Paradee (Apache-2.0), all through `espeak-rs`
 (MIT bindings) which compiles **eSpeak NG (GPL-3.0)**. Nothing in `ctts` or
 `ctts-local` depends on `ctts-lab`.
+
+## Compiled into the released `cdcs` binary
+
+| What | Licence |
+|---|---|
+| llama.cpp and ggml (through `llama-cpp-2`) | MIT |
+| musl | MIT |
+| libstdc++, libgomp, libgcc (GCC) | GPL-3.0 with the GCC Runtime Library Exception |
+
+The Rust dependencies are those of `Cargo.lock` (see `deny.toml`).

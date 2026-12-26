@@ -1,4 +1,27 @@
-# Building for Windows x86-64 and macOS on Apple silicon
+# Builds
+
+## Released for Linux x86-64
+
+| File | Contents | Processor |
+|---|---|---|
+| `cair-v<version>-x86_64-unknown-linux-musl` | `cair` | any x86-64 |
+| `cdcs-v<version>-x86_64-unknown-linux-musl` | `cdcs` with feature `gguf`: llama.cpp, processor only | x86-64-v3; an older one is refused with a line and exit code 2 |
+
+Both are static (musl): no shared libraries, no glibc version to meet. In
+`cdcs`, llama.cpp and ggml are compiled for x86-64-v3, not for the processor of
+the build machine (`GGML_NATIVE=OFF`); the Rust code is plain x86-64, so it can
+check before llama.cpp runs. llama.cpp cannot choose faster code at run time
+inside one file (its variants are separate libraries). AVX-512 is not used by
+llama.cpp in this file.
+
+Tried for `cdcs`: `--help`, `--version`, `--list`, the refusals of an unknown
+model and of a model that is not there, and the refusal on an emulated
+processor without AVX2 (qemu). **Not tried: loading a model with the released
+file.** No answer, speed or thread use of the static musl build (with static
+libgomp) has been measured; the figures in `crates/cdcs/README.md` come from
+other builds.
+
+## Building for Windows x86-64 and macOS on Apple silicon
 
 Checked from Linux with `cargo check --all-targets --target ...` (Rust 1.100),
 against `chws` at commit `14fe95d`. A check type-checks; it links nothing and

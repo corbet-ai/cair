@@ -86,7 +86,11 @@ fn remove_dead_parts(target: &Path) {
         let file = entry.file_name();
         let Some((pid, n)) = file
             .to_str()
-            .and_then(|f| f.strip_prefix(name)?.strip_prefix('.')?.strip_suffix(".part"))
+            .and_then(|f| {
+                f.strip_prefix(name)?
+                    .strip_prefix('.')?
+                    .strip_suffix(".part")
+            })
             .and_then(|middle| middle.split_once('.'))
         else {
             continue;

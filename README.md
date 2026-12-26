@@ -53,8 +53,8 @@ the types and the interface only.
 
 ```toml
 [dependencies]
-cdcs = { git = "https://git.corbet.ch/corbet-ai/cair.git", tag = "cair-v0.1.0", features = ["gguf"] }
-chws = { git = "https://git.corbet.ch/corbet-ai/cair.git", tag = "cair-v0.1.0" }
+cdcs = { git = "https://git.corbet.ch/corbet-ai/cair.git", tag = "cair-v0.2.0", features = ["gguf"] }
+chws = { git = "https://git.corbet.ch/corbet-ai/cair.git", tag = "cair-v0.2.0" }
 
 # Needed for `gguf`, and only then: a git dependency does not bring the patch.
 [patch.crates-io]
@@ -81,8 +81,8 @@ The library calls, the models and what they were measured for:
 
 ```toml
 [dependencies]
-cmbd = { git = "https://git.corbet.ch/corbet-ai/cair.git", tag = "cair-v0.1.0" }
-cmbd-local = { git = "https://git.corbet.ch/corbet-ai/cair.git", tag = "cair-v0.1.0" }
+cmbd = { git = "https://git.corbet.ch/corbet-ai/cair.git", tag = "cair-v0.2.0" }
+cmbd-local = { git = "https://git.corbet.ch/corbet-ai/cair.git", tag = "cair-v0.2.0" }
 ```
 
 `cmbd-local` by default runs on the processor, with the model download
@@ -188,8 +188,8 @@ cargo fmt --all -- --check
 cargo clippy --all-targets --locked -- -D warnings
 cargo test --locked --all-targets
 cargo test --locked -p cnnx    # and so on for the packages outside the default members
-cair --version   # cair 0.1.0
-cair version     # cair 0.1.0
+cair --version   # cair 0.2.0
+cair version     # cair 0.2.0
 ```
 
 These cover the default members and run no model. `.ci/verify.sh` checks every
@@ -198,10 +198,13 @@ is started by hand only (`.ci/ccid.toml` says why).
 
 ## Release
 
-The release artifact is `cair-v<version>-x86_64-unknown-linux-musl`
-(for version 0.1.0: `cair-v0.1.0-x86_64-unknown-linux-musl`), a static
-x86_64 Linux binary built by `.ci/cair-release-build.sh` under cidr's release
-flow (see `.ci/release.toml`).
+Two programs, each with its own tag, built as static x86_64 Linux binaries by
+`.ci/cair-release-build.sh` under cidr's release flow (`.ci/release.toml`):
+
+| File | Tag | Runs on |
+|---|---|---|
+| `cair-v<version>-x86_64-unknown-linux-musl` | `cair-v<version>` | any x86-64 processor |
+| `cdcs-v<version>-x86_64-unknown-linux-musl` | `cdcs-v<version>` | x86-64-v3 (AVX2) and later; see [docs/BUILDS.md](docs/BUILDS.md) |
 
 ## Licence
 

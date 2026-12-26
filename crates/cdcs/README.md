@@ -32,6 +32,7 @@ One question per line in, one answer per line out.
 
 ```sh
 cdcs --list                                    # the declared models
+cdcs --help | --version
 cdcs --model ID [--models DIR] [--fetch] [--device auto] [--threads N] < in.jsonl > out.jsonl
 ```
 
@@ -41,6 +42,15 @@ or both):
 ```sh
 cargo build --release -p cdcs --features gguf,onnx
 ```
+
+**Released:** `cdcs-v<version>-x86_64-unknown-linux-musl` (tag `cdcs-v<version>`),
+with the GGUF models only (not `onnx`). One static file for Linux on x86-64:
+no libraries are needed, and it does not depend on a glibc version. It needs a
+processor of level x86-64-v3 (AVX, AVX2, BMI2, F16C, FMA: Intel from Haswell,
+AMD from Excavator); on an older one it says so and exits with code 2. It runs
+on the processor only, no GPU. `cdcs --version` gives the version. No model is
+inside; `--fetch` gets one. What was not tried: see
+[../../docs/BUILDS.md](../../docs/BUILDS.md).
 
 `--model` is required; there is no default. `ID` is one of `--list`. `--models`
 is the model directory (default: `CDCS_MODEL_CACHE`, else
