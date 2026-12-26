@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-# The files of a cair release, made by the release run (`cidr release build`; the tests ran on the commit): cair as one
-# static x86_64 Linux executable (musl, linked by the toolchain's own rust-lld), named
-# cair-v<version>-x86_64-unknown-linux-musl. This script obtains the pinned musl C compiler (below; the same pin as the
-# release scripts of cotv and ccid's runtime); the machine's glibc compiler cannot do it (its headers redirect strtol to a
-# glibc-only symbol). The version and the output directory come from the release run; promotion adds SHA256SUMS.
+# The files of a cair release, made by the release run (`cidr release build`; the tests ran on the commit): each program of
+# .ci/release.toml as one static x86_64 Linux executable (musl, linked by the toolchain's own rust-lld), named
+# <program>-v<version>-x86_64-unknown-linux-musl. `cair` runs on any x86-64 processor. `cdcs` has llama.cpp inside (feature
+# gguf), compiled for x86-64-v3 (AVX2); it refuses an older processor with a line. This script obtains the pinned musl C
+# and C++ compiler and, for cdcs, cmake and libclang (below; the same nixpkgs pin as ccid's runtime); the machine's glibc
+# compiler cannot do it (its headers redirect strtol to a glibc-only symbol). The version and the output directory come
+# from the release run; promotion adds SHA256SUMS.
 set -euo pipefail
 umask 022
 : "${CIDR_RELEASE_DIR:?run by cidr release build}"
@@ -11,7 +13,12 @@ umask 022
 : "${CIDR_RELEASE_PROGRAM:?run by cidr release build}"
 target=x86_64-unknown-linux-musl
 # cidr hands one program per build (`CIDR_RELEASE_PROGRAM` is that program's name in .ci/release.toml); only it is built.
-[ "$CIDR_RELEASE_PROGRAM" = "cair" ] || { echo "CIDR_RELEASE_PROGRAM=$CIDR_RELEASE_PROGRAM names no released program" >&2; exit 1; }
+program=$CIDR_RELEASE_PROGRAM
+case $program in
+  cair) features=() ;;
+  cdcs) features=(--features gguf) ;;
+  *) echo "CIDR_RELEASE_PROGRAM=$program names no released program" >&2; exit 1 ;;
+esac
 root=$(git rev-parse --show-toplevel)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -44,22 +51,57 @@ export CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_RUSTFLAGS="-C linker-flavor=ld.lld
 # the compiler is the one [runtime] provides for verify; Nix checks the source against the NAR hash before it builds or
 # substitutes anything.
 musl_nixpkgs="github:NixOS/nixpkgs/b7c2ada94fe99c15b0dbcf4d11fd7850b957a436?narHash=sha256-IItrdb7Puk05RqOBWZYFC5X6Wl1sJmCfh5MWVHw5iMM="
-musl_cc=$(nix --extra-experimental-features 'nix-command flakes' build --no-link --print-out-paths "$musl_nixpkgs#pkgsCross.musl64.stdenv.cc^out") \
-  || { echo "the pinned musl C compiler could not be obtained" >&2; exit 1; }
-[ -x "$musl_cc/bin/x86_64-unknown-linux-musl-gcc" ] || { echo "no x86_64-unknown-linux-musl-gcc in $musl_cc" >&2; exit 1; }
-export CC_x86_64_unknown_linux_musl="$musl_cc/bin/x86_64-unknown-linux-musl-gcc"
-export AR_x86_64_unknown_linux_musl="$musl_cc/bin/x86_64-unknown-linux-musl-ar"
+# The store path of one output of the pinned nixpkgs.
+pinned() {
+  nix --extra-experimental-features 'nix-command flakes' build --no-link --print-out-paths "$musl_nixpkgs#$1" \
+    || { echo "the pinned $1 could not be obtained" >&2; return 1; }
+}
+musl_cc=$(pinned 'pkgsCross.musl64.stdenv.cc^out')
+musl_prefix=$musl_cc/bin/x86_64-unknown-linux-musl
+[ -x "$musl_prefix-gcc" ] || { echo "no x86_64-unknown-linux-musl-gcc in $musl_cc" >&2; exit 1; }
+export CC_x86_64_unknown_linux_musl="$musl_prefix-gcc"
+export CXX_x86_64_unknown_linux_musl="$musl_prefix-g++"
+export AR_x86_64_unknown_linux_musl="$musl_prefix-ar"
 export CFLAGS_x86_64_unknown_linux_musl="-ffile-prefix-map=$work=/src -ffile-prefix-map=${cargo_home}=/cargo"
-# The version of the package cair, not the one of the workspace's other packages.
-package_version=$(sed -n '/^\[package\]/,/^\[workspace/s/^version = "\(.*\)"$/\1/p' "$work/Cargo.toml")
-[ "$package_version" = "$CIDR_RELEASE_VERSION" ] || { echo "Cargo.toml does not say version $CIDR_RELEASE_VERSION" >&2; exit 1; }
-rustc -vV >&2
-cargo build --locked --release -p cair --target "$target"
+export CXXFLAGS_x86_64_unknown_linux_musl="$CFLAGS_x86_64_unknown_linux_musl"
+# The version of the released package itself, as cargo reads it.
+package_id=$(cargo pkgid --locked -p "$program")
+[ "${package_id##*[#@]}" = "$CIDR_RELEASE_VERSION" ] || { echo "$program does not have version $CIDR_RELEASE_VERSION in its Cargo.toml" >&2; exit 1; }
 
-out="$CIDR_RELEASE_DIR/cair-v${CIDR_RELEASE_VERSION}-$target"
+if [ "$program" = cdcs ]; then
+  cmake=$(pinned 'cmake^out')
+  libclang=$(pinned 'llvmPackages.libclang.lib')
+  export PATH="$cmake/bin:$PATH"
+  export LIBCLANG_PATH="$libclang/lib"
+  # bindgen's libclang is not the compiler wrapper: hand it musl's headers and clang's own.
+  BINDGEN_EXTRA_CLANG_ARGS="--target=$target"
+  for d in "$libclang"/lib/clang/*/include; do BINDGEN_EXTRA_CLANG_ARGS+=" -isystem $d"; done
+  musl_libc_headers=$(cat "$musl_cc/nix-support/orig-libc-dev")/include
+  export BINDGEN_EXTRA_CLANG_ARGS="$BINDGEN_EXTRA_CLANG_ARGS -isystem $musl_libc_headers"
+  # llama.cpp for x86-64-v3, never for the processor of the build machine; the Rust code stays plain x86-64, so that the
+  # program can say on an older processor why it does not run (src/bin/cdcs.rs, check_processor).
+  export GGML_NATIVE=OFF GGML_SSE42=ON GGML_AVX=ON GGML_AVX2=ON GGML_BMI2=ON GGML_FMA=ON GGML_F16C=ON GGML_AVX512=OFF
+  export CDCS_CPU_LEVEL=x86-64-v3
+  # llama-cpp-sys-2 names no OpenMP library for musl, and C++'s is asked for by name only: give the static ones.
+  stdcxx=$("$musl_prefix-g++" -print-file-name=libstdc++.a)
+  gomp=$("$musl_prefix-g++" -print-file-name=libgomp.a)
+  libgcc=$("$musl_prefix-g++" -print-libgcc-file-name)
+  CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_RUSTFLAGS+=" -L native=$(dirname "$stdcxx") -L native=$(dirname "$gomp") -L native=$(dirname "$libgcc") -l static=gomp -C link-arg=-lgcc"
+fi
+
+rustc -vV >&2
+cargo build --locked --release -p "$program" --bin "$program" "${features[@]}" --target "$target"
+
+out="$CIDR_RELEASE_DIR/$program-v${CIDR_RELEASE_VERSION}-$target"
 mkdir -p "$CIDR_RELEASE_DIR"
-install -m 0755 "$CARGO_TARGET_DIR/$target/release/cair" "$out"
+install -m 0755 "$CARGO_TARGET_DIR/$target/release/$program" "$out"
 # The release file must be a static binary that runs anywhere, and it must answer with the released version.
-file -b "$out" | grep -q 'static' || { echo "cair is not statically linked: $(file -b "$out")" >&2; exit 1; }
-[ "$(env -i "$out" --version)" = "cair $CIDR_RELEASE_VERSION" ] || { echo "cair --version does not name $CIDR_RELEASE_VERSION" >&2; exit 1; }
-if grep -a -q -E "$work|$cargo_home|$sysroot" "$out"; then echo "a build path is left in cair" >&2; exit 1; fi
+file -b "$out" | grep -q 'static' || { echo "$program is not statically linked: $(file -b "$out")" >&2; exit 1; }
+[ "$(env -i "$out" --version)" = "$program $CIDR_RELEASE_VERSION" ] || { echo "$program --version does not name $CIDR_RELEASE_VERSION" >&2; exit 1; }
+# A model that is not there is refused with its line and exit code 2; nothing is fetched.
+if [ "$program" = cdcs ]; then
+  code=0
+  said=$(env -i "$out" --model t-decision-1-0.8b-q8 --models "$work/no-models" </dev/null 2>&1) || code=$?
+  { [ "$code" = 2 ] && [[ $said == *"fetch it first"* ]]; } || { echo "cdcs without its model: exit $code, $said" >&2; exit 1; }
+fi
+if grep -a -q -E "$work|$cargo_home|$sysroot" "$out"; then echo "a build path is left in $program" >&2; exit 1; fi

@@ -7,7 +7,8 @@ use std::io::Write;
 use std::process::ExitCode;
 
 const USAGE: &str = "usage: cdcs --list
-       cdcs --model ID [--models DIR] [--fetch] [--device auto] [--threads N] < in.jsonl > out.jsonl";
+       cdcs --model ID [--models DIR] [--fetch] [--device auto] [--threads N] < in.jsonl > out.jsonl
+       cdcs --help | --version";
 
 struct Settings {
     device: DeviceRequest,
@@ -75,10 +76,39 @@ fn print(text: &str) -> Result<bool, String> {
     Ok(true)
 }
 
+/// The release compiles llama.cpp for x86-64-v3 and sets `CDCS_CPU_LEVEL` to
+/// say so. Refuse an older processor here, before any of that code runs,
+/// instead of dying on an illegal instruction. The Rust code itself is built
+/// for any x86-64 processor.
+fn check_processor() -> Result<(), String> {
+    #[cfg(target_arch = "x86_64")]
+    if option_env!("CDCS_CPU_LEVEL") == Some("x86-64-v3") {
+        let missing: Vec<&str> = [
+            ("avx", std::arch::is_x86_feature_detected!("avx")),
+            ("avx2", std::arch::is_x86_feature_detected!("avx2")),
+            ("bmi2", std::arch::is_x86_feature_detected!("bmi2")),
+            ("f16c", std::arch::is_x86_feature_detected!("f16c")),
+            ("fma", std::arch::is_x86_feature_detected!("fma")),
+        ]
+        .into_iter()
+        .filter(|(_, there)| !there)
+        .map(|(name, _)| name)
+        .collect();
+        if !missing.is_empty() {
+            return Err(format!(
+                "this processor is too old: this build needs x86-64-v3, and it lacks {}",
+                missing.join(", ")
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// Whether every line was answered.
 fn run() -> Result<bool, String> {
+    check_processor()?;
     let (mut name, mut dir, mut fetch, mut list) = (None, None, false, false);
-    let (mut help, mut run_flag) = (false, None);
+    let (mut help, mut version, mut run_flag) = (false, false, None);
     let mut settings = Settings {
         device: DeviceRequest::Auto,
         threads: 0,
@@ -104,11 +134,15 @@ fn run() -> Result<bool, String> {
             "--fetch" => fetch = true,
             "--list" => list = true,
             "--help" | "-h" => help = true,
+            "--version" | "-V" => version = true,
             _ => return Err(format!("unknown argument {a}\n{USAGE}")),
         }
     }
     if help {
         return print(&format!("{USAGE}\n"));
+    }
+    if version {
+        return print(concat!("cdcs ", env!("CARGO_PKG_VERSION"), "\n"));
     }
     let mut models = declared();
     if list {

@@ -1,6 +1,6 @@
 [package]
 name = "cair"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 license = "LGPL-3.0-only WITH LGPL-3.0-linking-exception"
 description = "cair: runtimes — where a local or remote model runtime runs, declared as data"
