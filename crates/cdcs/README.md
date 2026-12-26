@@ -58,7 +58,8 @@ model folder is `%LOCALAPPDATA%\cdcs` unless named. No model has been loaded on
 Windows.
 
 `--model` is required; there is no default. `ID` is one of `--list`. `--models`
-is the model directory (default: `CDCS_MODEL_CACHE`, else
+is the model directory (default: `CDCS_MODEL_CACHE`, else on Windows
+`%LOCALAPPDATA%\cdcs`, else
 `~/.cache/cdcs`); a model's files are in `DIR/ID/`. Without `--fetch` nothing
 touches the network. With it, the missing files of that one model are fetched
 from their pinned revision and checked against their SHA-256, and then the
