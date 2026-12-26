@@ -23,9 +23,16 @@ metal = ["llama", "llama-cpp-2/metal"]
 [dependencies]
 chws.workspace = true
 sha2 = { workspace = true, optional = true }
+# llama.cpp runs its threads through OpenMP, except on Windows: the toolchain that builds the released program there
+# (llvm-mingw) has no libgomp, which llama-cpp-sys-2 would name; ggml then uses its own threads.
 # 0.1.162 is not published yet: the workspace root patches it from git (see
 # there). A workspace that depends on `cggf` needs the same patch.
+
+[target.'cfg(not(windows))'.dependencies]
 llama-cpp-2 = { version = "0.1.162", default-features = false, features = ["openmp"], optional = true }
+
+[target.'cfg(windows)'.dependencies]
+llama-cpp-2 = { version = "0.1.162", default-features = false, optional = true }
 
 [dev-dependencies]
 chws = { workspace = true, features = ["download"] }

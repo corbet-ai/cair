@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # The files of a cair release, made by the release run (`cidr release build`; the tests ran on the commit): each program of
 # .ci/release.toml as one static x86_64 Linux executable (musl, linked by the toolchain's own rust-lld), named
-# <program>-v<version>-x86_64-unknown-linux-musl. `cair` runs on any x86-64 processor. `cdcs` has llama.cpp inside (feature
+# <program>-v<version>-x86_64-unknown-linux-musl; `cdcs` also for Windows (cdcs-v<version>-x86_64-pc-windows-gnullvm.exe,
+# llvm-mingw, only Windows' own DLLs). `cair` runs on any x86-64 processor. `cdcs` has llama.cpp inside (feature
 # gguf), compiled for x86-64-v3 (AVX2); it refuses an older processor with a line. This script obtains the pinned musl C
 # and C++ compiler and, for cdcs, cmake and libclang (below; the same nixpkgs pin as ccid's runtime); the machine's glibc
 # compiler cannot do it (its headers redirect strtol to a glibc-only symbol). The version and the output directory come
@@ -71,6 +72,54 @@ export CXXFLAGS_x86_64_unknown_linux_musl="$CFLAGS_x86_64_unknown_linux_musl"
 package_id=$(cargo pkgid --locked -p "$program")
 [ "${package_id##*[#@]}" = "$CIDR_RELEASE_VERSION" ] || { echo "$program does not have version $CIDR_RELEASE_VERSION in its Cargo.toml" >&2; exit 1; }
 
+# cdcs for Windows x86-64 (cross-built with llvm-mingw), when the release holds that platform: a patch release holds Linux alone.
+windows_build() (
+  wtarget=x86_64-pc-windows-gnullvm
+  mingw=$(nix --extra-experimental-features 'nix-command flakes' build --impure --no-link --print-out-paths \
+    --expr "import $work/.ci/llvm-mingw.nix (builtins.getFlake \"$musl_nixpkgs\").legacyPackages.x86_64-linux")
+  cmake=$(pinned 'cmake^out')
+  libclang=$(pinned 'llvmPackages.libclang.lib')
+  # Last on PATH: llvm-mingw's unprefixed clang and lld must not shadow the host's.
+  export PATH="$cmake/bin:$PATH:$mingw/bin"
+  export LIBCLANG_PATH="$libclang/lib"
+  rustup target list --installed | grep -qx "$wtarget" || rustup target add "$wtarget" >&2
+  cargo fetch --locked --target "$wtarget"
+  export CARGO_TARGET_X86_64_PC_WINDOWS_GNULLVM_LINKER="$mingw/bin/x86_64-w64-mingw32-clang"
+  export CC_x86_64_pc_windows_gnullvm="$mingw/bin/x86_64-w64-mingw32-clang"
+  export CXX_x86_64_pc_windows_gnullvm="$mingw/bin/x86_64-w64-mingw32-clang++"
+  export AR_x86_64_pc_windows_gnullvm="$mingw/bin/llvm-ar"
+  export CFLAGS_x86_64_pc_windows_gnullvm="-ffile-prefix-map=$work=/src -ffile-prefix-map=${cargo_home}=/cargo"
+  export CXXFLAGS_x86_64_pc_windows_gnullvm="$CFLAGS_x86_64_pc_windows_gnullvm"
+  BINDGEN_EXTRA_CLANG_ARGS="--target=x86_64-w64-mingw32"
+  for d in "$libclang"/lib/clang/*/include; do BINDGEN_EXTRA_CLANG_ARGS+=" -isystem $d"; done
+  export BINDGEN_EXTRA_CLANG_ARGS="$BINDGEN_EXTRA_CLANG_ARGS -isystem $mingw/generic-w64-mingw32/include"
+  processor_level
+  # llama-cpp-sys-2 names no C++ library for this target: libc++, static like the rest of the program.
+  export CARGO_TARGET_X86_64_PC_WINDOWS_GNULLVM_RUSTFLAGS="-C target-feature=+crt-static -C strip=symbols ${remap[*]} -L native=$mingw/x86_64-w64-mingw32/lib -l static=c++"
+  cargo build --locked --release -p cdcs --bin cdcs "${features[@]}" --target "$wtarget"
+  out="$CIDR_RELEASE_DIR/cdcs-v${CIDR_RELEASE_VERSION}-$wtarget.exe"
+  install -m 0755 "$CARGO_TARGET_DIR/$wtarget/release/cdcs.exe" "$out"
+  # No library beside those Windows itself has: any other import fails the release.
+  imports=$("$mingw/bin/llvm-readobj" --coff-imports "$out" | sed -n 's/^ *Name: //p' | tr 'A-Z' 'a-z' | grep '\.dll$' | sort -u)
+  [ -n "$imports" ] || { echo "no import table read from $out" >&2; exit 1; }
+  foreign=$(grep -v -x -E 'kernel32\.dll|ntdll\.dll|advapi32\.dll|ws2_32\.dll|bcrypt\.dll|bcryptprimitives\.dll|userenv\.dll|shell32\.dll|ole32\.dll|crypt32\.dll|api-ms-win-(core|crt)-[a-z0-9-]+\.dll' <<<"$imports" || true)
+  printf 'imports of %s:\n%s\n' "${out##*/}" "$imports" >&2
+  [ -z "$foreign" ] || { echo "cdcs.exe needs libraries that are not Windows' own: $foreign" >&2; exit 1; }
+  if grep -a -q -E "$work|$cargo_home|$sysroot" "$out"; then echo "a build path is left in cdcs.exe" >&2; exit 1; fi
+)
+
+# llama.cpp for x86-64-v3, never for the processor of the build machine; the Rust code stays plain x86-64, so that the
+# program can say on an older processor why it does not run (src/bin/cdcs.rs, check_processor).
+processor_level() {
+  export GGML_NATIVE=OFF GGML_SSE42=ON GGML_AVX=ON GGML_AVX2=ON GGML_BMI2=ON GGML_FMA=ON GGML_F16C=ON GGML_AVX512=OFF
+  export CDCS_CPU_LEVEL=x86-64-v3
+}
+
+if [ "$program" = cdcs ] && [[ " ${CIDR_RELEASE_PLATFORMS-} " == *" windows-x86_64 "* ]]; then
+  mkdir -p "$CIDR_RELEASE_DIR"
+  windows_build
+fi
+
 if [ "$program" = cdcs ]; then
   cmake=$(pinned 'cmake^out')
   libclang=$(pinned 'llvmPackages.libclang.lib')
@@ -81,10 +130,7 @@ if [ "$program" = cdcs ]; then
   for d in "$libclang"/lib/clang/*/include; do BINDGEN_EXTRA_CLANG_ARGS+=" -isystem $d"; done
   musl_libc_headers=$(cat "$musl_cc/nix-support/orig-libc-dev")/include
   export BINDGEN_EXTRA_CLANG_ARGS="$BINDGEN_EXTRA_CLANG_ARGS -isystem $musl_libc_headers"
-  # llama.cpp for x86-64-v3, never for the processor of the build machine; the Rust code stays plain x86-64, so that the
-  # program can say on an older processor why it does not run (src/bin/cdcs.rs, check_processor).
-  export GGML_NATIVE=OFF GGML_SSE42=ON GGML_AVX=ON GGML_AVX2=ON GGML_BMI2=ON GGML_FMA=ON GGML_F16C=ON GGML_AVX512=OFF
-  export CDCS_CPU_LEVEL=x86-64-v3
+  processor_level
   # llama-cpp-sys-2 names no OpenMP library for musl, and C++'s is asked for by name only: give the static ones.
   stdcxx=$("$musl_prefix-g++" -print-file-name=libstdc++.a)
   gomp=$("$musl_prefix-g++" -print-file-name=libgomp.a)

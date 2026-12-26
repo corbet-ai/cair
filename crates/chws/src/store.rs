@@ -21,11 +21,35 @@
 //! is one; tests use a local one and need no network.
 
 use sha2::{Digest, Sha256};
+use std::ffi::OsString;
 use std::fmt;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
+
+/// [`Store::for_app`] with the system and its environment given.
+fn default_root(
+    app: &str,
+    env_names: &[&str],
+    windows: bool,
+    var: impl Fn(&str) -> Option<OsString>,
+) -> PathBuf {
+    let set = |n: &str| var(n).filter(|p| !p.is_empty()).map(PathBuf::from);
+    if let Some(p) = env_names.iter().find_map(|n| set(n)) {
+        return p;
+    }
+    if let Some(p) = set("XDG_CACHE_HOME") {
+        return p.join(app);
+    }
+    if let Some(p) = set("LOCALAPPDATA").filter(|_| windows) {
+        return p.join(app);
+    }
+    match set("HOME") {
+        Some(h) => h.join(".cache").join(app),
+        None => PathBuf::from(format!(".{app}-cache")),
+    }
+}
 
 /// Numbers the partial files of this process, so that two transfers of one
 /// file never write the same path.
@@ -239,20 +263,12 @@ impl Store {
 
     /// The directory an application keeps its models in: the first of
     /// `env_names` that is set (an explicit location), else
-    /// `$XDG_CACHE_HOME/<app>`, else `~/.cache/<app>`, else `.<app>-cache`.
+    /// `$XDG_CACHE_HOME/<app>`, else on Windows `%LOCALAPPDATA%\\<app>`, else
+    /// `~/.cache/<app>`, else `.<app>-cache`.
     pub fn for_app(app: &str, env_names: &[&str]) -> Store {
-        for n in env_names {
-            if let Some(p) = std::env::var_os(n).filter(|p| !p.is_empty()) {
-                return Store::at(p);
-            }
-        }
-        if let Some(p) = std::env::var_os("XDG_CACHE_HOME").filter(|p| !p.is_empty()) {
-            return Store::at(PathBuf::from(p).join(app));
-        }
-        match std::env::var_os("HOME").filter(|p| !p.is_empty()) {
-            Some(h) => Store::at(PathBuf::from(h).join(".cache").join(app)),
-            None => Store::at(format!(".{app}-cache")),
-        }
+        Store::at(default_root(app, env_names, cfg!(windows), |n| {
+            std::env::var_os(n)
+        }))
     }
 
     pub fn root(&self) -> &Path {
@@ -465,6 +481,24 @@ mod tests {
             assert!(p.exists(), "{}", p.display());
         }
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_default_folder_knows_localappdata_on_windows_only() {
+        let vars = [("LOCALAPPDATA", "local"), ("HOME", "home"), ("EMPTY", "")];
+        let var = |n: &str| {
+            vars.iter()
+                .find(|(k, _)| *k == n)
+                .map(|(_, v)| OsString::from(v))
+        };
+        let root = |names: &[&str], windows| default_root("app", names, windows, var);
+        assert_eq!(root(&["EMPTY"], true), Path::new("local").join("app"));
+        assert_eq!(root(&[], false), Path::new("home").join(".cache").join("app"));
+        assert_eq!(root(&["HOME"], true), PathBuf::from("home"));
+        assert_eq!(
+            default_root("app", &[], true, |_| None),
+            PathBuf::from(".app-cache")
+        );
     }
 
     /// Every `*.part` file below `dir`, however deep.
