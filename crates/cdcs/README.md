@@ -52,6 +52,11 @@ on the processor only, no GPU. `cdcs --version` gives the version. No model is
 inside; `--fetch` gets one. What was not tried: see
 [../../docs/BUILDS.md](../../docs/BUILDS.md).
 
+**Windows** (from 0.3.0): `cdcs-v<version>-x86_64-pc-windows-gnullvm.exe`, x86-64,
+the same processor level, processor only, no DLL beside those of Windows. The
+model folder is `%LOCALAPPDATA%\cdcs` unless named. No model has been loaded on
+Windows.
+
 `--model` is required; there is no default. `ID` is one of `--list`. `--models`
 is the model directory (default: `CDCS_MODEL_CACHE`, else
 `~/.cache/cdcs`); a model's files are in `DIR/ID/`. Without `--fetch` nothing

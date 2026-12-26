@@ -198,13 +198,15 @@ is started by hand only (`.ci/ccid.toml` says why).
 
 ## Release
 
-Two programs, each with its own tag, built as static x86_64 Linux binaries by
+Two programs, each with its own tag, built as static x86_64 Linux binaries
+(`cdcs` also for Windows x86-64) by
 `.ci/cair-release-build.sh` under cidr's release flow (`.ci/release.toml`):
 
 | File | Tag | Runs on |
 |---|---|---|
 | `cair-v<version>-x86_64-unknown-linux-musl` | `cair-v<version>` | any x86-64 processor |
 | `cdcs-v<version>-x86_64-unknown-linux-musl` | `cdcs-v<version>` | x86-64-v3 (AVX2) and later; see [docs/BUILDS.md](docs/BUILDS.md) |
+| `cdcs-v<version>-x86_64-pc-windows-gnullvm.exe` | `cdcs-v<version>` | Windows, x86-64-v3; not yet tried with a model, see [docs/BUILDS.md](docs/BUILDS.md) |
 
 ## Licence
 

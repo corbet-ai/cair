@@ -21,12 +21,53 @@ file.** No answer, speed or thread use of the static musl build (with static
 libgomp) has been measured; the figures in `crates/cdcs/README.md` come from
 other builds.
 
-## Building for Windows x86-64 and macOS on Apple silicon
+## Released for Windows x86-64 (from cdcs 0.3.0)
+
+`cdcs-v<version>-x86_64-pc-windows-gnullvm.exe`: `cdcs` with feature `gguf`,
+cross-built on Linux with llvm-mingw (`.ci/llvm-mingw.nix`), x86-64-v3 with the
+same refusal as on Linux, 8 MiB of stack. It imports only DLLs of Windows itself
+(`kernel32`, `ntdll`, `advapi32`, `ws2_32`, `bcrypt`, `bcryptprimitives`, the
+Universal C Runtime's `api-ms-win-*`); the release script fails on any other. It
+is built without OpenMP: ggml starts and joins its own threads for every step,
+and `llama-cpp-2` offers no safe way to give it a thread pool to keep, so it may
+be slower than a build with OpenMP.
+
+Tried on Linux: the cross build, the import list, the stack size, AVX2 in the
+code and no AVX-512 registers, two builds giving the same bytes. The release's
+Windows leg (`.ci/cdcs-windows-leg.sh`, on our offline Windows runner) is to try
+`--version`, `--help`, `--list`, the refusal of an unknown and of a missing
+model, from a folder with a space and an umlaut in its name. **It has not run
+yet.** **Not tried: loading a model on Windows** (so neither answers, speed, nor
+a model path with a space or an umlaut), the refusal on an older processor, a
+download on Windows. No Windows build of `cair`; Windows on ARM is not built.
+
+## macOS on Apple silicon: not built, the steps and open points
+
+Nothing is built or released for it, and no Apple silicon machine of ours can run
+a build. To do, in this order:
+
+1. A machine to run it on: without one, a file can be built but not tried.
+2. A build route: on a Mac with Xcode's tools and cmake,
+   `cargo build --release -p cdcs --features gguf --target aarch64-apple-darwin`.
+   A cross build from Linux needs Apple's SDK, which we do not have there.
+3. OpenMP: Apple's compiler has none, and `llama-cpp-sys-2` names no OpenMP
+   library for Apple. Turn the feature off for macOS in `crates/cggf/Cargo.toml`,
+   as for Windows.
+4. Metal: `llama-cpp-sys-2` links it for Apple targets. Decide between a build
+   for the processor only (`GGML_METAL=OFF`) and one with Metal, and check
+   what `--device auto` then picks.
+5. Processor level: the x86-64-v3 check does not apply; set ARM flags for a named
+   chip, never for that of the build machine.
+6. The model folder: `~/.cache/cdcs` today; decide whether that is wanted there.
+7. Signing and notarization, without which a downloaded file is blocked.
+8. The tests with models (`--ignored`): the recorded numbers come from x86-64.
+
+## Checks for Windows with MSVC and for macOS
 
 Checked from Linux with `cargo check --all-targets --target ...` (Rust 1.100),
 against `chws` at commit `14fe95d`. A check type-checks; it links nothing and
-runs nothing. Nothing here was built or run on Windows or a Mac, and CI builds
-Linux only. Intel Macs are not a target.
+runs nothing. These checks are older than the Windows release above and use
+another toolchain (MSVC). Intel Macs are not a target.
 
 Windows was checked with `cargo xwin check` (Microsoft's headers). For macOS
 there was no SDK: the C parts of dependencies were not compiled (a stand-in
@@ -38,7 +79,7 @@ compiler was used), only the Rust code was checked.
 | `cdcs` | checks | Rust checks | nothing in the code |
 | `cdcs`, feature `onnx` | checks | Rust checks | needs ONNX Runtime's prebuilt library for the target to link (fetched at build time); not linked here |
 | `cdcs`, feature `gguf` | not checked | not checked | compiles llama.cpp with the target's own C++ tools |
-| `chws`, feature `download` | checks | Rust checks | at run time on Windows: the default model directory comes from `XDG_CACHE_HOME` or `HOME`; Windows usually sets neither, so models land in `.<app>-cache` under the current directory. Name the directory until `chws` knows `LOCALAPPDATA`. |
+| `chws`, feature `download` | checks | Rust checks | nothing in the code; on Windows the default model directory is below `LOCALAPPDATA` |
 | `cnnx` | checks | Rust checks | as for `onnx`; the accelerators (DirectML, Core ML, WebGPU) were not built |
 
 Still needed before anyone can say "it works there":

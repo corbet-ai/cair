@@ -35,6 +35,8 @@ KittenTTS nano (Apache-2.0), Paradee (Apache-2.0), all through `espeak-rs`
 |---|---|
 | llama.cpp and ggml (through `llama-cpp-2`) | MIT |
 | musl | MIT |
-| libstdc++, libgomp, libgcc (GCC) | GPL-3.0 with the GCC Runtime Library Exception |
+| libstdc++, libgomp, libgcc (GCC), Linux file | GPL-3.0 with the GCC Runtime Library Exception |
+| libc++, libunwind, compiler-rt (LLVM), Windows file | Apache-2.0 WITH LLVM-exception |
+| mingw-w64 runtime, Windows file | ZPL-2.1 and public domain parts |
 
 The Rust dependencies are those of `Cargo.lock` (see `deny.toml`).
