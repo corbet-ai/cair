@@ -104,8 +104,8 @@ LINKER
   processor_level
   # llama-cpp-sys-2 names no C++ library for this target: libc++, static like the rest of the program.
   export CARGO_TARGET_X86_64_PC_WINDOWS_GNULLVM_RUSTFLAGS="-C target-feature=+crt-static -C strip=symbols ${remap[*]} -L native=$mingw/x86_64-w64-mingw32/lib -l static=c++"
-  # 8 MiB of stack, as on Linux (Windows would give 1 MiB).
-  CARGO_TARGET_X86_64_PC_WINDOWS_GNULLVM_RUSTFLAGS+=" -C link-arg=-Wl,--stack,8388608"
+  # 8 MiB of stack, as on Linux (Windows would give 1 MiB); no link time in the file, so that a rebuild gives the same bytes.
+  CARGO_TARGET_X86_64_PC_WINDOWS_GNULLVM_RUSTFLAGS+=" -C link-arg=-Wl,--stack,8388608 -C link-arg=-Wl,--no-insert-timestamp"
   cargo build --locked --release -p cdcs --bin cdcs "${features[@]}" --target "$wtarget"
   out="$CIDR_RELEASE_DIR/cdcs-v${CIDR_RELEASE_VERSION}-$wtarget.exe"
   install -m 0755 "$CARGO_TARGET_DIR/$wtarget/release/cdcs.exe" "$out"
