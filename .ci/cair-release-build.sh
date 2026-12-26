@@ -87,6 +87,9 @@ if [ "$program" = cdcs ]; then
   gomp=$("$musl_prefix-g++" -print-file-name=libgomp.a)
   libgcc=$("$musl_prefix-g++" -print-libgcc-file-name)
   CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_RUSTFLAGS+=" -L native=$(dirname "$stdcxx") -L native=$(dirname "$gomp") -L native=$(dirname "$libgcc") -l static=gomp -C link-arg=-lgcc"
+  # musl gives a new thread 128 KiB of stack unless PT_GNU_STACK says more; ggml's and libgomp's threads ask for none: 8 MiB, as under glibc.
+  CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_RUSTFLAGS+=" -C link-arg=-zstack-size=8388608"
+  readelf=$(pinned 'binutils-unwrapped^out')/bin/readelf
 fi
 
 rustc -vV >&2
@@ -98,6 +101,10 @@ install -m 0755 "$CARGO_TARGET_DIR/$target/release/$program" "$out"
 # The release file must be a static binary that runs anywhere, and it must answer with the released version.
 file -b "$out" | grep -q 'static' || { echo "$program is not statically linked: $(file -b "$out")" >&2; exit 1; }
 [ "$(env -i "$out" --version)" = "$program $CIDR_RELEASE_VERSION" ] || { echo "$program --version does not name $CIDR_RELEASE_VERSION" >&2; exit 1; }
+if [ "$program" = cdcs ]; then
+  stack=$("$readelf" -lW "$out" | awk '$1 == "GNU_STACK" { print $6 }')
+  [ $((stack)) -eq $((0x800000)) ] || { echo "cdcs: GNU_STACK MemSiz is '$stack', not 0x800000" >&2; exit 1; }
+fi
 # A model that is not there is refused with its line and exit code 2; nothing is fetched.
 if [ "$program" = cdcs ]; then
   code=0
