@@ -84,7 +84,15 @@ windows_build() (
   export LIBCLANG_PATH="$libclang/lib"
   rustup target list --installed | grep -qx "$wtarget" || rustup target add "$wtarget" >&2
   cargo fetch --locked --target "$wtarget"
-  export CARGO_TARGET_X86_64_PC_WINDOWS_GNULLVM_LINKER="$mingw/bin/x86_64-w64-mingw32-clang"
+  # For MinGW, ggml names its archives ggml*.a without "lib", and llama-cpp-sys-2 looks for lib*.a only: it names libllama
+  # alone. The linker adds ggml's three, from the one build of that crate in this fresh target directory, and advapi32
+  # (ggml reads the processor's name from the registry).
+  cat > "$work/windows-linker" <<LINKER
+#!/usr/bin/env bash
+exec "$mingw/bin/x86_64-w64-mingw32-clang" "\$@" \$(find "$CARGO_TARGET_DIR/$wtarget/release/build" -path '*llama-cpp-sys-2*/out/lib/ggml*.a') -ladvapi32
+LINKER
+  chmod +x "$work/windows-linker"
+  export CARGO_TARGET_X86_64_PC_WINDOWS_GNULLVM_LINKER="$work/windows-linker"
   export CC_x86_64_pc_windows_gnullvm="$mingw/bin/x86_64-w64-mingw32-clang"
   export CXX_x86_64_pc_windows_gnullvm="$mingw/bin/x86_64-w64-mingw32-clang++"
   export AR_x86_64_pc_windows_gnullvm="$mingw/bin/llvm-ar"
@@ -96,9 +104,13 @@ windows_build() (
   processor_level
   # llama-cpp-sys-2 names no C++ library for this target: libc++, static like the rest of the program.
   export CARGO_TARGET_X86_64_PC_WINDOWS_GNULLVM_RUSTFLAGS="-C target-feature=+crt-static -C strip=symbols ${remap[*]} -L native=$mingw/x86_64-w64-mingw32/lib -l static=c++"
+  # 8 MiB of stack, as on Linux (Windows would give 1 MiB).
+  CARGO_TARGET_X86_64_PC_WINDOWS_GNULLVM_RUSTFLAGS+=" -C link-arg=-Wl,--stack,8388608"
   cargo build --locked --release -p cdcs --bin cdcs "${features[@]}" --target "$wtarget"
   out="$CIDR_RELEASE_DIR/cdcs-v${CIDR_RELEASE_VERSION}-$wtarget.exe"
   install -m 0755 "$CARGO_TARGET_DIR/$wtarget/release/cdcs.exe" "$out"
+  stack=$("$mingw/bin/llvm-readobj" --file-headers "$out" | awk '$1 == "SizeOfStackReserve:" { print $2 }')
+  [ "$stack" = 8388608 ] || { echo "cdcs.exe: the stack reserve is '$stack', not 8388608" >&2; exit 1; }
   # No library beside those Windows itself has: any other import fails the release.
   imports=$("$mingw/bin/llvm-readobj" --coff-imports "$out" | sed -n 's/^ *Name: //p' | tr 'A-Z' 'a-z' | grep '\.dll$' | sort -u)
   [ -n "$imports" ] || { echo "no import table read from $out" >&2; exit 1; }
