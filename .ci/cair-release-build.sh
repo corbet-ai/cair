@@ -34,9 +34,15 @@ export CARGO_INCREMENTAL=0
 # Either of these would make cargo ignore the flags of the target set below (static linking, path mapping).
 unset RUSTFLAGS CARGO_ENCODED_RUSTFLAGS
 
+# The Windows file of cdcs is built when the release holds that platform: a patch release holds Linux alone.
+wtarget=x86_64-pc-windows-gnullvm
+windows=
+if [ "$program" = cdcs ] && [[ " ${CIDR_RELEASE_PLATFORMS-} " == *" windows-x86_64 "* ]]; then windows=1; fi
+
 # The locked sources are fetched first, so that every directory the build reads from exists when the path prefixes are listed below
 # (a cargo home that has never built this tree holds none of them yet, and its paths would stay in the binary).
 cargo fetch --locked --target "$target"
+[ -z "$windows" ] || cargo fetch --locked --target "$wtarget"
 
 sysroot=$(realpath "$(rustc --print sysroot)")
 host=$(rustc -vV | sed -n 's/^host: //p')
@@ -49,9 +55,12 @@ for src in "$cargo_home"/registry/src/*/ "$cargo_home"/git/checkouts/; do
 done
 # The paths that may be in no released file, searched for as they are written (grep -F).
 private=(-e "$work" -e "$cargo_home" -e "$sysroot")
-home=
-[ -z "${HOME-}" ] || home=$(realpath -m "$HOME")
-[ -z "${home%/}" ] || private+=(-e "${home%/}/")
+# HOME as it is given and by its real path.
+if [ -n "${HOME-}" ]; then
+  for home in "$HOME" "$(realpath -m "$HOME")"; do
+    [ -z "${home%/}" ] || private+=(-e "${home%/}/")
+  done
+fi
 export CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER="$sysroot/lib/rustlib/$host/bin/rust-lld"
 export CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_RUSTFLAGS="-C linker-flavor=ld.lld -C target-feature=+crt-static -C strip=symbols ${remap[*]}"
 # The musl C compiler is obtained here, pinned, instead of from the release run's [runtime] wrap: cidr 0.1.3, the release
@@ -77,9 +86,8 @@ export CXXFLAGS_x86_64_unknown_linux_musl="$CFLAGS_x86_64_unknown_linux_musl"
 package_id=$(cargo pkgid --locked -p "$program")
 [ "${package_id##*[#@]}" = "$CIDR_RELEASE_VERSION" ] || { echo "$program does not have version $CIDR_RELEASE_VERSION in its Cargo.toml" >&2; exit 1; }
 
-# cdcs for Windows x86-64 (cross-built with llvm-mingw), when the release holds that platform: a patch release holds Linux alone.
+# cdcs for Windows x86-64, cross-built with llvm-mingw.
 windows_build() (
-  wtarget=x86_64-pc-windows-gnullvm
   mingw=$(nix --extra-experimental-features 'nix-command flakes' build --impure --no-link --print-out-paths \
     --expr "import $work/.ci/llvm-mingw.nix (builtins.getFlake \"$musl_nixpkgs\").legacyPackages.x86_64-linux")
   cmake=$(pinned 'cmake^out')
@@ -88,13 +96,16 @@ windows_build() (
   export PATH="$cmake/bin:$PATH:$mingw/bin"
   export LIBCLANG_PATH="$libclang/lib"
   rustup target list --installed | grep -qx "$wtarget" || rustup target add "$wtarget" >&2
-  cargo fetch --locked --target "$wtarget"
   # For MinGW, ggml names its archives ggml*.a without "lib", and llama-cpp-sys-2 looks for lib*.a only: it names libllama
   # alone. The linker adds ggml's three, from the one build of that crate in this fresh target directory, and advapi32
   # (ggml reads the processor's name from the registry).
-  cat > "$work/windows-linker" <<LINKER
+  export WINDOWS_CLANG="$mingw/bin/x86_64-w64-mingw32-clang" WINDOWS_BUILD_DIR="$CARGO_TARGET_DIR/$wtarget/release/build"
+  cat > "$work/windows-linker" <<'LINKER'
 #!/usr/bin/env bash
-exec "$mingw/bin/x86_64-w64-mingw32-clang" "\$@" \$(find "$CARGO_TARGET_DIR/$wtarget/release/build" -path '*llama-cpp-sys-2*/out/lib/ggml*.a') -ladvapi32
+set -euo pipefail
+# In one order on every machine.
+mapfile -d '' -t ggml < <(find "$WINDOWS_BUILD_DIR" -path '*llama-cpp-sys-2*/out/lib/ggml*.a' -print0 | LC_ALL=C sort -z)
+exec "$WINDOWS_CLANG" "$@" "${ggml[@]}" -ladvapi32
 LINKER
   chmod +x "$work/windows-linker"
   export CARGO_TARGET_X86_64_PC_WINDOWS_GNULLVM_LINKER="$work/windows-linker"
@@ -117,7 +128,8 @@ LINKER
   stack=$("$mingw/bin/llvm-readobj" --file-headers "$out" | awk '$1 == "SizeOfStackReserve:" { print $2 }')
   [ "$stack" = 8388608 ] || { echo "cdcs.exe: the stack reserve is '$stack', not 8388608" >&2; exit 1; }
   # No library beside those Windows itself has: any other import fails the release.
-  imports=$("$mingw/bin/llvm-readobj" --coff-imports "$out" | sed -n 's/^ *Name: //p' | tr 'A-Z' 'a-z' | grep '\.dll$' | sort -u)
+  table=$("$mingw/bin/llvm-readobj" --coff-imports "$out")
+  imports=$(sed -n 's/^ *Name: //p' <<<"$table" | tr 'A-Z' 'a-z' | LC_ALL=C sort -u)
   [ -n "$imports" ] || { echo "no import table read from $out" >&2; exit 1; }
   foreign=$(grep -v -x -E 'kernel32\.dll|ntdll\.dll|advapi32\.dll|ws2_32\.dll|bcrypt\.dll|bcryptprimitives\.dll|userenv\.dll|shell32\.dll|ole32\.dll|crypt32\.dll|api-ms-win-(core|crt)-[a-z0-9-]+\.dll' <<<"$imports" || true)
   printf 'imports of %s:\n%s\n' "${out##*/}" "$imports" >&2
@@ -132,7 +144,7 @@ processor_level() {
   export CDCS_CPU_LEVEL=x86-64-v3
 }
 
-if [ "$program" = cdcs ] && [[ " ${CIDR_RELEASE_PLATFORMS-} " == *" windows-x86_64 "* ]]; then
+if [ -n "$windows" ]; then
   mkdir -p "$CIDR_RELEASE_DIR"
   windows_build
 fi

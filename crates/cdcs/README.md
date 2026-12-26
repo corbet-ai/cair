@@ -54,12 +54,12 @@ inside; `--fetch` gets one. What was not tried: see
 
 **Windows** (from 0.3.0): `cdcs-v<version>-x86_64-pc-windows-gnullvm.exe`, x86-64,
 the same processor level, processor only, no DLL beside those of Windows. The
-model folder is `%LOCALAPPDATA%\cdcs` unless named. No model has been loaded on
-Windows.
+model folder, unless named, is `%XDG_CACHE_HOME%\cdcs` where that is set, else
+`%LOCALAPPDATA%\cdcs`. No model has been loaded on Windows.
 
 `--model` is required; there is no default. `ID` is one of `--list`. `--models`
-is the model directory (default: `CDCS_MODEL_CACHE`, else on Windows
-`%LOCALAPPDATA%\cdcs`, else
+is the model directory (default: `CDCS_MODEL_CACHE`, else
+`$XDG_CACHE_HOME/cdcs`, else on Windows `%LOCALAPPDATA%\cdcs`, else
 `~/.cache/cdcs`); a model's files are in `DIR/ID/`. Without `--fetch` nothing
 touches the network. With it, the missing files of that one model are fetched
 from their pinned revision and checked against their SHA-256, and then the

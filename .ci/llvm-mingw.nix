@@ -1,6 +1,6 @@
 # llvm-mingw (clang, lld, libc++ and the mingw-w64 UCRT runtime) for x86_64-pc-windows-gnullvm: the upstream release, pinned
-# by its hash, only unpacked and patched for the Nix loader; nothing is compiled. The same release and the same treatment as
-# the Windows build of the office repositories. The release script builds it from the pinned nixpkgs.
+# by its hash, only unpacked and patched for the Nix loader; nothing is compiled.
+# The release script builds it from the pinned nixpkgs.
 pkgs:
 pkgs.stdenv.mkDerivation {
   pname = "llvm-mingw";

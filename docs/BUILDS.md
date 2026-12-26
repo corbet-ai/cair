@@ -25,23 +25,29 @@ other builds.
 
 `cdcs-v<version>-x86_64-pc-windows-gnullvm.exe`: `cdcs` with feature `gguf`,
 cross-built on Linux with llvm-mingw (`.ci/llvm-mingw.nix`), x86-64-v3 with the
-same refusal as on Linux, 8 MiB of stack. It imports only DLLs of Windows itself
-(`kernel32`, `ntdll`, `advapi32`, `ws2_32`, `bcrypt`, `bcryptprimitives`, the
-Universal C Runtime's `api-ms-win-*`); the release script fails on any other. It
-is built without OpenMP: ggml starts and joins its own threads for every step,
+same refusal as on Linux, 8 MiB of stack.
+
+The release script fails on an imported library that is not in this list:
+`kernel32`, `ntdll`, `advapi32`, `ws2_32`, `bcrypt`, `bcryptprimitives`,
+`userenv`, `shell32`, `ole32`, `crypt32`, and the API sets `api-ms-win-core-*`
+and `api-ms-win-crt-*`. The file of 0.3.0 imports, of these: `advapi32`,
+`bcrypt`, `bcryptprimitives`, `kernel32`, `ntdll`, `ws2_32`,
+`api-ms-win-core-synch-l1-2-0` and the Universal C Runtime's `api-ms-win-crt-*`.
+
+It is built without OpenMP: ggml starts and joins its own threads for every step,
 and `llama-cpp-2` offers no safe way to give it a thread pool to keep, so it may
 be slower than a build with OpenMP.
 
-Tried on Linux: the cross build, the import list, the stack size, AVX2 in the
-code and no AVX-512 registers, two builds giving the same bytes, and under Wine
-(not Windows) `--version`, `--help`, `--list`, both refusals, from a folder with
-a space and an umlaut in its name. The release's
-Windows leg (`.ci/cdcs-windows-leg.sh`, on our offline Windows runner) is to try
-`--version`, `--help`, `--list`, the refusal of an unknown and of a missing
-model, from a folder with a space and an umlaut in its name. **It has not run
-yet.** **Not tried: loading a model on Windows** (so neither answers, speed, nor
-a model path with a space or an umlaut), the refusal on an older processor, a
-download on Windows. No Windows build of `cair`; Windows on ARM is not built.
+The release script checks on every build: the imports, the stack reserve, that
+no build path is left. Done by hand, once, on Linux: AVX2 in the code and no
+AVX-512 registers (disassembly), two builds from different folders giving the
+same bytes, and under Wine (not Windows) `--version`, `--help`, `--list` and
+both refusals, from a folder with a space and an umlaut in its name. The
+release's Windows leg (`.ci/cdcs-windows-leg.sh`, on our offline Windows runner)
+is to try the same five calls there. **It has not run yet.** **Not tried:
+loading a model on Windows** (so neither answers, speed, nor a model path with a
+space or an umlaut), the refusal on an older processor, a download on Windows.
+No Windows build of `cair`; Windows on ARM is not built.
 
 ## macOS on Apple silicon: not built, the steps and open points
 
@@ -81,7 +87,7 @@ compiler was used), only the Rust code was checked.
 | `cdcs` | checks | Rust checks | nothing in the code |
 | `cdcs`, feature `onnx` | checks | Rust checks | needs ONNX Runtime's prebuilt library for the target to link (fetched at build time); not linked here |
 | `cdcs`, feature `gguf` | not checked | not checked | compiles llama.cpp with the target's own C++ tools |
-| `chws`, feature `download` | checks | Rust checks | nothing in the code; on Windows the default model directory is below `LOCALAPPDATA` |
+| `chws`, feature `download` | checks | Rust checks | as checked then: the default model directory came from `XDG_CACHE_HOME` or `HOME` only, so on Windows models landed in `.<app>-cache` under the current directory (changed since) |
 | `cnnx` | checks | Rust checks | as for `onnx`; the accelerators (DirectML, Core ML, WebGPU) were not built |
 
 Still needed before anyone can say "it works there":
