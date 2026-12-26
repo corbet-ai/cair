@@ -41,6 +41,10 @@ static F16: Pack = Pack {
 };
 
 fn model(pack: &Pack) -> PathBuf {
+    // The tests of this file run side by side. Without the lock two of them
+    // fetch the same file, and the second one replaces what the first has open.
+    static FETCH: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _one_at_a_time = FETCH.lock().unwrap_or_else(|e| e.into_inner());
     // `CHWS_MODELS` lets CI keep the files in a persistent cache.
     let dir = std::env::var_os("CHWS_MODELS")
         .map(PathBuf::from)
