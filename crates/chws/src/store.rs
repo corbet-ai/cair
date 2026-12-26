@@ -493,7 +493,10 @@ mod tests {
         };
         let root = |names: &[&str], windows| default_root("app", names, windows, var);
         assert_eq!(root(&["EMPTY"], true), Path::new("local").join("app"));
-        assert_eq!(root(&[], false), Path::new("home").join(".cache").join("app"));
+        assert_eq!(
+            root(&[], false),
+            Path::new("home").join(".cache").join("app")
+        );
         assert_eq!(root(&["HOME"], true), PathBuf::from("home"));
         assert_eq!(
             default_root("app", &[], true, |_| None),
