@@ -25,6 +25,7 @@ use std::fmt;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
 
 /// Numbers the partial files of this process, so that two transfers of one
 /// file never write the same path.
@@ -64,6 +65,53 @@ pub enum StoreError {
     Download(String),
     /// A file on disk is not the declared one.
     Verify(String),
+}
+
+/// A `.part` file is removed only when it has also not been written to for
+/// this long: the store may be shared with a machine or a container whose
+/// processes are not visible here.
+const DEAD_PART_AGE: Duration = Duration::from_secs(60 * 60);
+
+/// Remove what killed transfers of `target` left behind: `<name>.<pid>.<n>.part`
+/// files whose process no longer runs. Best effort; an error leaves the file.
+fn remove_dead_parts(target: &Path) {
+    let (Some(dir), Some(name)) = (target.parent(), target.file_name().and_then(|n| n.to_str()))
+    else {
+        return;
+    };
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let file = entry.file_name();
+        let Some((pid, n)) = file
+            .to_str()
+            .and_then(|f| f.strip_prefix(name)?.strip_prefix('.')?.strip_suffix(".part"))
+            .and_then(|middle| middle.split_once('.'))
+        else {
+            continue;
+        };
+        let (Ok(pid), Ok(_)) = (pid.parse::<u32>(), n.parse::<u64>()) else {
+            continue;
+        };
+        let old = entry
+            .metadata()
+            .and_then(|m| m.modified())
+            .is_ok_and(|t| t.elapsed().is_ok_and(|age| age >= DEAD_PART_AGE));
+        if old && !process_runs(pid) {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
+}
+
+/// Whether the process `pid` runs. Only Linux can tell without unsafe code;
+/// elsewhere every process counts as running, so nothing is removed.
+fn process_runs(pid: u32) -> bool {
+    if cfg!(target_os = "linux") {
+        Path::new("/proc").join(pid.to_string()).exists() || !Path::new("/proc/self").exists()
+    } else {
+        true
+    }
 }
 
 impl fmt::Display for StoreError {
@@ -255,6 +303,7 @@ impl Store {
         std::fs::create_dir_all(&dir).map_err(|e| dl(format!("{}: {e}", dir.display())))?;
         for f in pack.files {
             let target = dir.join(f.name);
+            remove_dead_parts(&target);
             if std::fs::metadata(&target).is_ok_and(|m| m.is_file() && m.len() == f.size) {
                 continue;
             }
@@ -263,8 +312,8 @@ impl Store {
             // `<name>.part`, a second fetcher of the same file (another test
             // thread, another process) truncated the first one's bytes and
             // then failed its rename, because the first had already moved the
-            // file into place. The leftover of a killed process is a `*.part`
-            // file that nothing reads and that may be deleted.
+            // file into place. A killed process leaves its `*.part` behind; the
+            // next fetch of the same file removes it (`remove_dead_parts`).
             let part = dir.join(format!(
                 "{}.{}.{}.part",
                 f.name,
@@ -382,6 +431,36 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         d
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn only_old_parts_of_dead_processes_are_removed() {
+        let dir = tmp("dead-parts");
+        let target = dir.join("a.bin");
+        let dead = 999_999_999; // above any pid Linux hands out
+        let old = std::time::SystemTime::now() - DEAD_PART_AGE * 2;
+        let make = |name: String, aged: bool| {
+            let p = dir.join(name);
+            let f = std::fs::File::create(&p).unwrap();
+            if aged {
+                f.set_modified(old).unwrap();
+            }
+            p
+        };
+        let gone = make(format!("a.bin.{dead}.0.part"), true);
+        let kept = [
+            make(format!("a.bin.{}.0.part", std::process::id()), true),
+            make(format!("a.bin.{dead}.1.part"), false),
+            make(format!("other.bin.{dead}.0.part"), true),
+            make("a.bin.notes.part".into(), true),
+        ];
+        remove_dead_parts(&target);
+        assert!(!gone.exists());
+        for p in kept {
+            assert!(p.exists(), "{}", p.display());
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// Every `*.part` file below `dir`, however deep.
