@@ -84,9 +84,14 @@ fn check_processor() -> Result<(), String> {
     #[cfg(target_arch = "x86_64")]
     if option_env!("CDCS_CPU_LEVEL") == Some("x86-64-v3") {
         let missing: Vec<&str> = [
+            ("sse4.2", std::arch::is_x86_feature_detected!("sse4.2")),
+            ("popcnt", std::arch::is_x86_feature_detected!("popcnt")),
             ("avx", std::arch::is_x86_feature_detected!("avx")),
             ("avx2", std::arch::is_x86_feature_detected!("avx2")),
+            ("bmi1", std::arch::is_x86_feature_detected!("bmi1")),
             ("bmi2", std::arch::is_x86_feature_detected!("bmi2")),
+            ("lzcnt", std::arch::is_x86_feature_detected!("lzcnt")),
+            ("movbe", std::arch::is_x86_feature_detected!("movbe")),
             ("f16c", std::arch::is_x86_feature_detected!("f16c")),
             ("fma", std::arch::is_x86_feature_detected!("fma")),
         ]

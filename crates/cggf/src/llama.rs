@@ -126,9 +126,11 @@ fn sha256(files: &[(PathBuf, Stamp)]) -> Result<String, String> {
         };
         same(&open)?;
         loop {
-            match std::io::Read::read(&mut open, &mut buf).map_err(fail)? {
-                0 => break,
-                n => hash.update(&buf[..n]),
+            match std::io::Read::read(&mut open, &mut buf) {
+                Ok(0) => break,
+                Ok(n) => hash.update(&buf[..n]),
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+                Err(e) => return Err(fail(e)),
             }
         }
         same(&open)?;

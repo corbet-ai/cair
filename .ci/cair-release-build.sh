@@ -20,7 +20,7 @@ case $program in
   *) echo "CIDR_RELEASE_PROGRAM=$program names no released program" >&2; exit 1 ;;
 esac
 root=$(git rev-parse --show-toplevel)
-work=$(mktemp -d)
+work=$(realpath "$(mktemp -d)")
 trap 'rm -rf "$work"' EXIT
 git -C "$root" archive HEAD | tar -x -C "$work"
 cd "$work"
@@ -30,14 +30,17 @@ export CARGO_TARGET_DIR="$work/target"
 export RUSTC_WRAPPER='' RUSTC_WORKSPACE_WRAPPER='' CARGO_BUILD_RUSTC_WRAPPER='' CARGO_BUILD_RUSTC_WORKSPACE_WRAPPER=''
 # The runner slot's cache profile sets CARGO_INCREMENTAL=1, which lays the code out differently: the release is never incremental.
 export CARGO_INCREMENTAL=0
+# Either of these would make cargo ignore the flags of the target set below (static linking, path mapping).
+unset RUSTFLAGS CARGO_ENCODED_RUSTFLAGS
 
 # The locked sources are fetched first, so that every directory the build reads from exists when the path prefixes are listed below
 # (a cargo home that has never built this tree holds none of them yet, and its paths would stay in the binary).
 cargo fetch --locked --target "$target"
 
-sysroot=$(rustc --print sysroot)
+sysroot=$(realpath "$(rustc --print sysroot)")
 host=$(rustc -vV | sed -n 's/^host: //p')
-cargo_home=${CARGO_HOME:-$HOME/.cargo}
+cargo_home=$(realpath "${CARGO_HOME:-$HOME/.cargo}")
+export CARGO_HOME=$cargo_home
 # Build paths end up in panic messages and C objects: map every local prefix to a neutral one, so the binary names no machine.
 remap=(--remap-path-prefix="$work=/src" --remap-path-prefix="$sysroot=/rustc")
 for src in "$cargo_home"/registry/src/*/ "$cargo_home"/git/checkouts/; do
@@ -111,4 +114,6 @@ if [ "$program" = cdcs ]; then
   said=$(env -i "$out" --model t-decision-1-0.8b-q8 --models "$work/no-models" </dev/null 2>&1) || code=$?
   { [ "$code" = 2 ] && [[ $said == *"fetch it first"* ]]; } || { echo "cdcs without its model: exit $code, $said" >&2; exit 1; }
 fi
-if grep -a -q -E "$work|$cargo_home|$sysroot" "$out"; then echo "a build path is left in $program" >&2; exit 1; fi
+private=(-e "$work" -e "$cargo_home" -e "$sysroot")
+[ -z "${HOME%/}" ] || private+=(-e "${HOME%/}/")
+if grep -a -q -F "${private[@]}" "$out"; then echo "a build path is left in $program" >&2; exit 1; fi
