@@ -47,6 +47,11 @@ remap=(--remap-path-prefix="$work=/src" --remap-path-prefix="$sysroot=/rustc")
 for src in "$cargo_home"/registry/src/*/ "$cargo_home"/git/checkouts/; do
   [ -d "$src" ] && remap+=(--remap-path-prefix="${src%/}=/cargo")
 done
+# The paths that may be in no released file, searched for as they are written (grep -F).
+private=(-e "$work" -e "$cargo_home" -e "$sysroot")
+home=
+[ -z "${HOME-}" ] || home=$(realpath -m "$HOME")
+[ -z "${home%/}" ] || private+=(-e "${home%/}/")
 export CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER="$sysroot/lib/rustlib/$host/bin/rust-lld"
 export CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_RUSTFLAGS="-C linker-flavor=ld.lld -C target-feature=+crt-static -C strip=symbols ${remap[*]}"
 # The musl C compiler is obtained here, pinned, instead of from the release run's [runtime] wrap: cidr 0.1.3, the release
@@ -117,7 +122,7 @@ LINKER
   foreign=$(grep -v -x -E 'kernel32\.dll|ntdll\.dll|advapi32\.dll|ws2_32\.dll|bcrypt\.dll|bcryptprimitives\.dll|userenv\.dll|shell32\.dll|ole32\.dll|crypt32\.dll|api-ms-win-(core|crt)-[a-z0-9-]+\.dll' <<<"$imports" || true)
   printf 'imports of %s:\n%s\n' "${out##*/}" "$imports" >&2
   [ -z "$foreign" ] || { echo "cdcs.exe needs libraries that are not Windows' own: $foreign" >&2; exit 1; }
-  if grep -a -q -E "$work|$cargo_home|$sysroot" "$out"; then echo "a build path is left in cdcs.exe" >&2; exit 1; fi
+  if grep -a -q -F "${private[@]}" "$out"; then echo "a build path is left in cdcs.exe" >&2; exit 1; fi
 )
 
 # llama.cpp for x86-64-v3, never for the processor of the build machine; the Rust code stays plain x86-64, so that the
@@ -172,6 +177,4 @@ if [ "$program" = cdcs ]; then
   said=$(env -i "$out" --model t-decision-1-0.8b-q8 --models "$work/no-models" </dev/null 2>&1) || code=$?
   { [ "$code" = 2 ] && [[ $said == *"fetch it first"* ]]; } || { echo "cdcs without its model: exit $code, $said" >&2; exit 1; }
 fi
-private=(-e "$work" -e "$cargo_home" -e "$sysroot")
-[ -z "${HOME%/}" ] || private+=(-e "${HOME%/}/")
 if grep -a -q -F "${private[@]}" "$out"; then echo "a build path is left in $program" >&2; exit 1; fi
