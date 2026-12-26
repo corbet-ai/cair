@@ -114,6 +114,7 @@ fn parts(file: &Path) -> Vec<PathBuf> {
 /// file read is not the one that was stamped.
 fn sha256(files: &[(PathBuf, Stamp)]) -> Result<String, String> {
     let mut hash = Sha256::new();
+    let mut buf = vec![0u8; 1 << 16];
     for (f, then) in files {
         let fail = |e: std::io::Error| format!("{}: {e}", f.display());
         let mut open = std::fs::File::open(f).map_err(fail)?;
@@ -124,7 +125,12 @@ fn sha256(files: &[(PathBuf, Stamp)]) -> Result<String, String> {
             false => Err(format!("{}: changed since it was loaded", f.display())),
         };
         same(&open)?;
-        std::io::copy(&mut open, &mut hash).map_err(fail)?;
+        loop {
+            match std::io::Read::read(&mut open, &mut buf).map_err(fail)? {
+                0 => break,
+                n => hash.update(&buf[..n]),
+            }
+        }
         same(&open)?;
     }
     Ok(hash.finalize().iter().map(|b| format!("{b:02x}")).collect())
