@@ -1,4 +1,4 @@
-# Third-party material of the speech packages
+# Third-party material of the speech packages and of the released cdcs
 
 `ctts`, `ctts-local` and `ctts-lab` are `LGPL-3.0-only WITH LGPL-3.0-linking-exception` (see
 `LICENSE`). This file lists what else they carry in the repository or fetch, with the licence identifiers their sources state.
