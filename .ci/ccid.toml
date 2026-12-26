@@ -1,6 +1,13 @@
 schema = 1
 project = "cair"
 
+# The job's persistent environment, set up by ccid (moon and proto always). Two runs of this repository run at the same time.
+[runtime]
+tools = ["nodejs", "python3", "cargo-deny", "cargo-llvm-cov"]
+
+[toolchain]
+nightly = true
+
 [render]
 render_schema = 3
 
@@ -33,6 +40,7 @@ cache_env = ["LIBCLANG_PATH", "PKG_CONFIG_PATH", "NIX_CFLAGS_COMPILE", "NIX_LDFL
 cache_outputs = ["dependency-metadata.json"]
 
 [checks.advisories]
+cache = false  # run fresh, as the job script did (`ccid check`)
 kind = "commands"
 commands = [["cargo", "deny", "--locked", "check", "advisories"]]
 
@@ -45,7 +53,8 @@ runs_on = "linux"
 events = ["manual"]
 checks = ["verify", "advisories"]
 workflow = "packages"
-command = ["bash", ".ci/run-cached.sh"]
+command = ["ccid:run-declared-checks"]
+environment = { CARGO_HTTP_USER_AGENT = "dependency-ci" }
 
 [check_shell]
 
