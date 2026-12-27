@@ -16,10 +16,14 @@ llama.cpp in this file.
 
 Tried for `cdcs`: `--help`, `--version`, `--list`, the refusals of an unknown
 model and of a model that is not there, and the refusal on an emulated
-processor without AVX2 (qemu). **Not tried: loading a model with the released
-file.** No answer, speed or thread use of the static musl build (with static
-libgomp) has been measured; the figures in `crates/cdcs/README.md` come from
-other builds.
+processor without AVX2 (qemu). The released 0.2.0 was run once
+with a model on 2026-12-27 (`t-decision-1-0.8b-q8`, 1.3 GB, processor only):
+three decisions, 11.8 s of processor time. Two were right (an English team
+question with 99 %, a yes/no question with 98 %), a German one was wrong (51 %
+against 34 %). An empty state is refused as `empty-state` with exit code 1.
+That is a check that the file works, not a measurement: speed and thread use of
+the static musl build are not measured, and the figures in
+`crates/cdcs/README.md` come from other builds.
 
 ## Released for Windows x86-64 (from cdcs 0.3.0)
 
