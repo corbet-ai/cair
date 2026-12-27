@@ -118,9 +118,25 @@ pub fn effective_models_url(decl: &RuntimeDecl) -> String {
     effective_url(&decl.endpoint, &decl.models_path)
 }
 
+fn is_kebab_case(s: &str) -> bool {
+    !s.is_empty()
+        && s.split('-').all(|seg| {
+            !seg.is_empty()
+                && seg
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+        })
+}
+
 fn validate_decl(decl: &RuntimeDecl, allow_placeholder: bool) -> Result<()> {
     if decl.id.trim().is_empty() {
         bail!("runtime id must not be empty");
+    }
+    if !is_kebab_case(&decl.id) {
+        bail!(
+            "runtime id {:?} must be kebab-case ([a-z0-9]+(-[a-z0-9]+)*)",
+            decl.id
+        );
     }
     if decl.title.trim().is_empty() {
         bail!("runtime `{}`: title must not be empty", decl.id);
@@ -128,13 +144,31 @@ fn validate_decl(decl: &RuntimeDecl, allow_placeholder: bool) -> Result<()> {
     if decl.backend.trim().is_empty() {
         bail!("runtime `{}`: backend must not be empty", decl.id);
     }
+    if decl.backend.chars().any(char::is_control) {
+        bail!(
+            "runtime `{}`: backend must not contain control characters",
+            decl.id
+        );
+    }
     let endpoint = decl.endpoint.trim();
     // Whatever stands before an `@` may be a password, in any spelling of a URL.
-    let quoted = if endpoint.contains('@') {
+    let quoted = if decl.endpoint.contains('@') {
         "(not shown: it holds `@`)".to_string()
     } else {
         format!("{endpoint:?}")
     };
+    if endpoint.starts_with('/') && !endpoint.starts_with("//") && decl.endpoint.contains('\0') {
+        bail!(
+            "runtime `{}`: endpoint {quoted} holds a NUL, which no socket path can",
+            decl.id
+        );
+    }
+    if decl.endpoint.chars().any(char::is_control) {
+        bail!(
+            "runtime `{}`: endpoint {quoted} must not contain control characters",
+            decl.id
+        );
+    }
     if is_placeholder_endpoint(endpoint) {
         if !allow_placeholder {
             bail!(
@@ -142,14 +176,8 @@ fn validate_decl(decl: &RuntimeDecl, allow_placeholder: bool) -> Result<()> {
                 decl.id
             );
         }
-    } else if endpoint.starts_with('/') {
+    } else if endpoint.starts_with('/') && !endpoint.starts_with("//") {
         // Absolute unix-socket path: shape only, never contacted here.
-        if endpoint.contains('\0') {
-            bail!(
-                "runtime `{}`: endpoint {endpoint:?} holds a NUL, which no socket path can",
-                decl.id
-            );
-        }
     } else if has_userinfo(endpoint) {
         // Checked before the messages that quote the endpoint.
         bail!(

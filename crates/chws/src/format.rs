@@ -17,7 +17,7 @@
 //! Nothing here knows what a model is for.
 
 use crate::backend::{Backend, OpenOptions, Session};
-use crate::device::{Accelerator, DeviceRequest, Kind, Os, Platform, plan};
+use crate::device::{Accelerator, AutoPolicy, DeviceRequest, Kind, Os, Platform, plan, plan_with};
 use crate::probe::{Hardware, Presence};
 use crate::select::{SelectOptions, Selection, select_with};
 use std::fmt;
@@ -531,11 +531,25 @@ pub fn choose(offers: &[Offer], machine: &Machine, rules: &[Rule]) -> Result<Ran
             });
         }
         scored = keep;
-    } else {
-        for (c, _) in scored.iter_mut().filter(|(c, _)| unfit(c)) {
+    } else if let Some(min_size) = scored.iter().filter_map(|(c, _)| c.offer.size_bytes).min() {
+        let (mut keep, drop): (Vec<_>, Vec<_>) = scored
+            .into_iter()
+            .partition(|(c, _)| c.offer.size_bytes == Some(min_size));
+        for (c, _) in drop {
+            rejected.push(Rejected {
+                why: format!(
+                    "{:.1} GiB does not fit in the memory of the {}",
+                    c.offer.size_bytes.unwrap_or(0) as f64 / (1u64 << 30) as f64,
+                    c.best
+                ),
+                offer: c.offer,
+            });
+        }
+        for (c, _) in &mut keep {
             c.reasons
                 .push("does not fit in memory, kept because nothing else can run".into());
         }
+        scored = keep;
     }
 
     if scored.is_empty() {
@@ -627,7 +641,22 @@ pub fn open_best_with(
                 continue;
             }
         };
-        match select_with(request, platform, *b, &path, opts, so, verify) {
+        let demoted_to_cpu = request == DeviceRequest::Auto
+            && c.devices == [Accelerator::Cpu]
+            && plan_with(request, platform, so.auto).into_iter().any(|a| {
+                a != Accelerator::Cpu
+                    && b.accelerators().contains(&a)
+                    && b.available(a).is_ok()
+                    && b.presence(a, platform) != Presence::Absent
+            });
+        let effective_so = if demoted_to_cpu {
+            SelectOptions {
+                auto: AutoPolicy::CpuOnly,
+            }
+        } else {
+            *so
+        };
+        match select_with(request, platform, *b, &path, opts, &effective_so, verify) {
             Ok((session, selection)) => {
                 return Ok(Opened {
                     session,
@@ -984,5 +1013,66 @@ mod tests {
             err.contains("gguf is not downloaded") && err.contains("onnx is not downloaded"),
             "{err}"
         );
+    }
+
+    #[test]
+    fn open_best_respects_cpu_demotion_when_offer_exceeds_vram() {
+        let onnx = FakeBackend::new(&[
+            (WebGpu, Presence::Present, Behaviour::Works(1.0)),
+            (Cpu, Presence::Present, Behaviour::Works(1.0)),
+        ]);
+        let m = machine(
+            LINUX,
+            hw(64, Some(4), false),
+            &[(Format::Onnx, &[WebGpu, Cpu])],
+        );
+        let offers = [offer("big", Format::Onnx, Precision::Fp16, Some(8.0))];
+        let r = choose(&offers, &m, DEFAULT_RULES).unwrap();
+        assert_eq!(r.choices[0].devices, [Cpu]);
+
+        let opened = open_best(
+            &r,
+            &[&onnx],
+            LINUX,
+            DeviceRequest::Auto,
+            &OpenOptions::default(),
+            &|c| Ok(PathBuf::from(&c.offer.id)),
+            &|_| Ok("ok".into()),
+        )
+        .unwrap();
+        assert_eq!(opened.selection.chosen, Some(Cpu));
+        assert_eq!(onnx.opened(), vec![Cpu]);
+
+        let explicit = FakeBackend::new(&[
+            (WebGpu, Presence::Present, Behaviour::Works(1.0)),
+            (Cpu, Presence::Present, Behaviour::Works(1.0)),
+        ]);
+        let opened = open_best(
+            &r,
+            &[&explicit],
+            LINUX,
+            DeviceRequest::Only(WebGpu),
+            &OpenOptions::default(),
+            &|c| Ok(PathBuf::from(&c.offer.id)),
+            &|_| Ok("ok".into()),
+        )
+        .unwrap();
+        assert_eq!(opened.selection.chosen, Some(WebGpu));
+        assert_eq!(explicit.opened(), vec![WebGpu]);
+    }
+
+    #[test]
+    fn when_nothing_fits_only_the_smallest_offer_stays() {
+        let m = machine(LINUX, hw(2, None, false), &[(Format::Onnx, &[Cpu])]);
+        let offers = [
+            offer("q8", Format::Onnx, Precision::Q8, Some(8.0)),
+            offer("q4", Format::Onnx, Precision::Q4, Some(4.0)),
+        ];
+        let r = choose(&offers, &m, DEFAULT_RULES).unwrap();
+        assert_eq!(r.choices.len(), 1, "{}", r.why());
+        assert_eq!(r.choices[0].offer.id, "q4");
+        assert!(r.choices[0].explain().contains("kept because nothing else"));
+        assert_eq!(r.rejected.len(), 1);
+        assert_eq!(r.rejected[0].offer.id, "q8");
     }
 }

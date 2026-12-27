@@ -344,7 +344,11 @@ impl LocalTts {
         })?;
         if ph.ids.len() > MAX_TOKENS {
             // Too long for one call: cut at clause marks and join.
-            let pieces = ctts::split::clauses(text, (text.chars().count() / 2).max(20));
+            let pieces: Vec<String> =
+                ctts::split::clauses(text, (text.chars().count() / 2).max(20))
+                    .into_iter()
+                    .filter(|p| p.chars().any(char::is_alphanumeric))
+                    .collect();
             if pieces.len() > 1 && depth < 6 {
                 let mut all = Audio::new(Vec::new(), SAMPLE_RATE);
                 for p in pieces {
@@ -507,5 +511,64 @@ mod tests {
         let s = pick(DeviceRequest::Only(WebGpu), &b).err().unwrap();
         assert_eq!(s.chosen, None);
         assert!(s.why().contains("no adapter"));
+    }
+
+    #[test]
+    fn render_skips_punctuation_only_clause_piece() {
+        struct DummySession;
+        impl Session for DummySession {
+            fn inputs(&self) -> Vec<chws::TensorInfo> {
+                vec![]
+            }
+            fn outputs(&self) -> Vec<chws::TensorInfo> {
+                vec![]
+            }
+            fn run(
+                &self,
+                _inputs: &[(&str, &Tensor)],
+                _outputs: &[&str],
+            ) -> std::result::Result<Vec<(String, Tensor)>, String> {
+                Ok(vec![
+                    (
+                        "audio".into(),
+                        Tensor::f32(vec![4], vec![0.1; 4]).map_err(|e| e.to_string())?,
+                    ),
+                    (
+                        "durations".into(),
+                        Tensor::i64(vec![1], vec![1]).map_err(|e| e.to_string())?,
+                    ),
+                ])
+            }
+        }
+        let vocab = Vocab::from_ordered(
+            ["<pad>", "<bos>", "<eos>", "<sp>", "<unk>", ".", "—", "a"]
+                .into_iter()
+                .map(String::from),
+        );
+        let front = Front::En(Box::new(English::load(
+            "a\ta a a a a a a a a a\n",
+            None,
+            vocab,
+        )));
+        let tts = LocalTts {
+            packs: vec![Pack {
+                language: Language::En,
+                front,
+                runner: Box::new(DummySession),
+                selection: Selection {
+                    backend: "cnnx",
+                    format: chws::format::Format::Onnx,
+                    request: DeviceRequest::Only(Cpu),
+                    policy: AutoPolicy::CpuFirst,
+                    chosen: Some(Cpu),
+                    attempts: vec![],
+                },
+                voices: vec!["F1".into()],
+            }],
+            _unused: Mutex::new(()),
+        };
+        let text = format!("{}—", "a ".repeat(52));
+        let res = tts.synthesize(&text, &SpeakOptions::default());
+        assert!(res.is_ok(), "{res:?}");
     }
 }

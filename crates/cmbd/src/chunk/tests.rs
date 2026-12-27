@@ -192,3 +192,38 @@ fn the_result_is_deterministic() {
     let c = ChunkConfig::default();
     assert_eq!(chunk(&t, &Words, &c), chunk(&t, &Words, &c));
 }
+
+#[test]
+fn an_overlong_heading_is_split_within_budget() {
+    let t = format!("# {}", words(300, "w"));
+    let c = cfg(100, 0, 10);
+    let out = chunk(&t, &Words, &c);
+    check_invariants(&t, &Words, &c, &out);
+    assert!(out.len() >= 3);
+}
+
+#[test]
+fn overlap_never_reaches_before_previous_new_content() {
+    let t = [70, 20, 10, 15, 65]
+        .iter()
+        .enumerate()
+        .map(|(k, &n)| words(n, &format!("p{k}w")))
+        .collect::<Vec<_>>()
+        .join("\n\n");
+    let c = cfg(100, 30, 10);
+    let out = chunk(&t, &Words, &c);
+    check_invariants(&t, &Words, &c, &out);
+}
+
+#[test]
+fn overlap_budget_includes_trailing_separator() {
+    let t = ["a", "b", "c", "d"]
+        .iter()
+        .map(|ch| ch.repeat(28))
+        .collect::<Vec<_>>()
+        .join("\n\n");
+    let counter = crate::CharCounter::new(1.0);
+    let c = cfg(62, 30, 10);
+    let out = chunk(&t, &counter, &c);
+    check_invariants(&t, &counter, &c, &out);
+}

@@ -303,16 +303,50 @@ fn placeholder_endpoint_makes_no_connection() {
 
 #[test]
 fn socket_endpoint_makes_no_tcp_connection() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let sock_path = dir.path().join("cair.sock");
+    let listener = std::os::unix::net::UnixListener::bind(&sock_path).expect("bind socket");
+    let handle = thread::spawn(move || {
+        for body in ["{}", r#"{"data":[{"id":"m1"}]}"#] {
+            let (mut stream, _) = listener.accept().expect("accept");
+            let mut buf = [0u8; 4096];
+            let _ = stream.read(&mut buf);
+            let resp = http_response(&ResponseSpec::new(200, body));
+            let _ = stream.write_all(&resp);
+            let _ = stream.flush();
+        }
+    });
+    let toml = format!(
+        "[[runtime]]\nid = \"sock\"\ntitle = \"Sock\"\nbackend = \"llama.cpp\"\nzone = \"private\"\nendpoint = \"{}\"\n",
+        sock_path.display()
+    );
+    std::fs::write(dir.path().join("sock.toml"), toml).expect("write runtime");
+
     let stub = spawn_stub(vec![ResponseSpec::new(200, "{\"data\":[]}")]);
-    let d = decl("/nonexistent/cair.sock");
-    let status = probe(&d, Duration::from_secs(1));
-    assert_eq!(status, ProbeStatus::Unreachable);
-    std::thread::sleep(Duration::from_millis(100));
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_cair"))
+        .args(["probe", "--json", "--dir"])
+        .arg(dir.path())
+        .env("HTTP_PROXY", stub.base())
+        .env("ALL_PROXY", stub.base())
+        .output()
+        .expect("run cair probe");
+    let _ = handle.join();
+    assert!(
+        out.status.success(),
+        "stdout={} stderr={}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let value: serde_json::Value = serde_json::from_slice(&out.stdout).expect("json");
+    assert_eq!(value[0]["status"]["models"], serde_json::json!(["m1"]));
     assert_eq!(
         stub.count(),
         0,
         "socket endpoint must not make any TCP connection"
     );
+
+    let d = decl("/nonexistent/cair.sock");
+    assert_eq!(probe(&d, Duration::from_secs(1)), ProbeStatus::Unreachable);
 }
 
 #[test]
@@ -458,5 +492,74 @@ fn no_refusal_quotes_what_stands_before_an_at_sign() {
         let shown = format!("{err:#}");
         assert!(!shown.contains("not-a-real"), "{shown}");
         assert!(shown.contains("not shown"), "{shown}");
+    }
+}
+
+#[test]
+fn requested_timeout_can_exceed_decl_timeout_secs() {
+    let stub = spawn_stub(vec![
+        ResponseSpec::new(200, "{}"),
+        ResponseSpec::new(200, r#"{"data":[{"id":"m1"}]}"#),
+    ]);
+    let mut d = decl(stub.base());
+    d.timeout_secs = 0;
+    assert_eq!(
+        probe(&d, Duration::from_secs(2)),
+        ProbeStatus::Ok {
+            models: vec!["m1".to_string()]
+        }
+    );
+
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+    let addr = listener.local_addr().expect("addr");
+    let handle = thread::spawn(move || {
+        for (i, body) in ["{}", r#"{"data":[{"id":"m1"}]}"#].into_iter().enumerate() {
+            let Ok((mut stream, _)) = listener.accept() else {
+                break;
+            };
+            let mut buf = [0u8; 4096];
+            let _ = stream.read(&mut buf);
+            if i == 0 {
+                thread::sleep(Duration::from_millis(1150));
+            }
+            let resp = http_response(&ResponseSpec::new(200, body));
+            let _ = stream.write_all(&resp);
+            let _ = stream.flush();
+        }
+    });
+    let mut d = decl(&format!("http://127.0.0.1:{}", addr.port()));
+    d.timeout_secs = 1;
+    let status = probe(&d, Duration::from_secs(5));
+    let _ = handle.join();
+    assert_eq!(
+        status,
+        ProbeStatus::Ok {
+            models: vec!["m1".to_string()]
+        }
+    );
+}
+
+#[test]
+fn scheme_relative_and_nul_socket_endpoints_never_load_or_leak_secrets() {
+    for endpoint in [
+        "//someuser:not-a-real-secret@host.invalid",
+        "//someuser:not-a-real-secret@host.invalid\u{0000}",
+        "/tmp/someuser:not-a-real-secret@cair.sock\u{0000}",
+    ] {
+        let dir = tempfile::TempDir::new().expect("tempdir");
+        let escaped = endpoint.replace('\0', r"\u0000");
+        let text = format!(
+            "[[runtime]]\nid = \"u\"\ntitle = \"U\"\nbackend = \"b\"\nzone = \"private\"\nendpoint = \"{escaped}\"\n"
+        );
+        std::fs::write(dir.path().join("u.toml"), text).expect("write runtime");
+        let err = cair::runtime::load_catalog(dir.path()).expect_err("must not load");
+        let shown = format!("{err:#}");
+        assert!(!shown.contains("not-a-real-secret"), "{shown}");
+        assert!(shown.contains("not shown"), "{shown}");
+
+        assert_eq!(
+            probe(&decl(endpoint), Duration::from_secs(1)),
+            ProbeStatus::Unreachable
+        );
     }
 }

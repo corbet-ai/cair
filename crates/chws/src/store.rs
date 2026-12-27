@@ -159,6 +159,17 @@ pub trait Source {
     fn open(&self, url: &str) -> Result<Box<dyn Read>, String>;
 }
 
+#[cfg(feature = "download")]
+fn http_config() -> ureq::config::Config {
+    ureq::Agent::config_builder()
+        .https_only(true)
+        .timeout_connect(Some(Duration::from_secs(30)))
+        .timeout_recv_response(Some(Duration::from_secs(60)))
+        .timeout_per_read(Some(Duration::from_secs(60)))
+        .timeout_per_write(Some(Duration::from_secs(60)))
+        .build()
+}
+
 /// HTTPS through `ureq` and rustls.
 #[cfg(feature = "download")]
 pub struct HttpSource;
@@ -169,13 +180,67 @@ impl Source for HttpSource {
         if !url.starts_with("https://") {
             return Err("only https:// sources are fetched".into());
         }
-        let resp = ureq::get(url).call().map_err(|e| e.to_string())?;
+        let resp = ureq::Agent::new_with_config(http_config())
+            .get(url)
+            .call()
+            .map_err(|e| e.to_string())?;
         Ok(Box::new(resp.into_body().into_reader()))
     }
 }
 
 fn hex(b: &[u8]) -> String {
     b.iter().map(|x| format!("{x:02x}")).collect()
+}
+
+fn is_safe_rel_path(s: &str, allow_dot: bool) -> bool {
+    if allow_dot && s == "." {
+        return true;
+    }
+    if s.is_empty()
+        || s.starts_with('/')
+        || s.ends_with('/')
+        || s.contains('\\')
+        || s.contains('\0')
+    {
+        return false;
+    }
+    let b = s.as_bytes();
+    if b.len() >= 2 && b[0].is_ascii_alphabetic() && b[1] == b':' {
+        return false;
+    }
+    if s.split('/')
+        .any(|seg| seg.is_empty() || seg == "." || seg == "..")
+    {
+        return false;
+    }
+    let mut comps = Path::new(s).components();
+    comps.next().is_some()
+        && Path::new(s)
+            .components()
+            .all(|c| matches!(c, std::path::Component::Normal(_)))
+}
+
+fn file_matches(path: &Path, f: &FileSpec) -> bool {
+    let Ok(m) = std::fs::metadata(path) else {
+        return false;
+    };
+    if !m.is_file() || m.len() != f.size {
+        return false;
+    }
+    let Ok(mut r) = std::fs::File::open(path) else {
+        return false;
+    };
+    let mut hasher = Sha256::new();
+    let mut buf = vec![0u8; 1 << 16];
+    loop {
+        match r.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => hasher.update(&buf[..n]),
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(_) => return false,
+        }
+    }
+    hex(&hasher.finalize()) == f.sha256
 }
 
 impl Pack {
@@ -189,19 +254,26 @@ impl Pack {
         format!("{}/{}", self.base_url.trim_end_matches('/'), f.url_path)
     }
 
+    fn check_paths(&self) -> Result<(), String> {
+        if !is_safe_rel_path(self.id, true) {
+            return Err(format!("{}: pack id must be a relative path", self.id));
+        }
+        for f in self.files {
+            if !is_safe_rel_path(f.name, false) {
+                return Err(format!("{}/{}: file name leaves the pack", self.id, f.name));
+            }
+        }
+        Ok(())
+    }
+
     /// Whether the declaration itself is sound: an `https://` source, file
     /// names that stay inside the pack directory, 64-digit checksums.
     pub fn check_declaration(&self) -> Result<(), String> {
         if !self.base_url.starts_with("https://") {
             return Err(format!("{}: base_url must be https://", self.id));
         }
-        if self.id.is_empty() || self.id.contains("..") || self.id.starts_with('/') {
-            return Err(format!("{}: pack id must be a relative path", self.id));
-        }
+        self.check_paths()?;
         for f in self.files {
-            if f.name.is_empty() || f.name.contains("..") || f.name.starts_with('/') {
-                return Err(format!("{}/{}: file name leaves the pack", self.id, f.name));
-            }
             if f.sha256.len() != 64
                 || !f
                     .sha256
@@ -287,6 +359,9 @@ impl Store {
 
     /// Whether every file is present with its size.
     pub fn is_cached(&self, pack: &Pack) -> bool {
+        if pack.check_paths().is_err() {
+            return false;
+        }
         let d = self.dir(pack);
         pack.files.iter().all(|f| {
             std::fs::metadata(d.join(f.name)).is_ok_and(|m| m.is_file() && m.len() == f.size)
@@ -296,6 +371,7 @@ impl Store {
     /// The directory of a complete pack, or [`StoreError::NotCached`]. Creates
     /// nothing and never touches the network.
     pub fn locate(&self, pack: &Pack) -> Result<PathBuf, StoreError> {
+        pack.check_paths().map_err(StoreError::Verify)?;
         if self.is_cached(pack) {
             Ok(self.dir(pack))
         } else {
@@ -371,7 +447,14 @@ impl Store {
                         f.sha256, f.size
                     ));
                 }
-                std::fs::rename(&part, &target).map_err(|e| e.to_string())
+                if let Err(e) = std::fs::rename(&part, &target) {
+                    let _ = std::fs::remove_file(&part);
+                    if file_matches(&target, f) {
+                        return Ok(());
+                    }
+                    return Err(e.to_string());
+                }
+                Ok(())
             })();
             if let Err(e) = result {
                 let _ = std::fs::remove_file(&part);
@@ -814,5 +897,185 @@ mod tests {
         assert_eq!(s.path(&pack, "a.bin"), root.join("./a.bin"));
         s.verify(&pack).unwrap();
         assert!(pack.is_cached_in(&root));
+    }
+
+    #[cfg(feature = "download")]
+    #[test]
+    fn http_source_requires_https_and_sets_timeouts() {
+        let cfg = http_config();
+        assert!(cfg.https_only());
+        assert!(cfg.timeouts().connect.is_some());
+        assert!(cfg.timeouts().recv_response.is_some());
+        assert!(cfg.timeout_per_read().is_some());
+        assert!(cfg.timeout_per_write().is_some());
+        let err = ureq::Agent::new_with_config(cfg)
+            .get("http://127.0.0.1:1/x")
+            .call()
+            .unwrap_err();
+        assert!(matches!(err, ureq::Error::RequireHttpsOnly(_)), "{err:?}");
+    }
+
+    #[test]
+    fn escaping_and_windows_paths_are_rejected_everywhere() {
+        let (pack, _) = pack_with_real_hashes();
+        for bad in [
+            r"C:\evil.bin",
+            r"\evil.bin",
+            "C:evil.bin",
+            "C:/evil.bin",
+            "sub/",
+            "/etc/passwd",
+            "./a.bin",
+            "a//b",
+            "a/./b",
+            "a/b\0c",
+            ".",
+        ] {
+            let files: &'static [FileSpec] = Box::leak(Box::new([FileSpec {
+                name: bad,
+                url_path: "x",
+                sha256: ABC,
+                size: 3,
+            }]));
+            let p = Pack { files, ..pack };
+            assert!(p.check_declaration().is_err(), "name {bad:?} must fail");
+        }
+        for bad_id in [r"C:\evil", r"\evil", "../other", "t/", "/abs", "a//b"] {
+            let p = Pack { id: bad_id, ..pack };
+            assert!(p.check_declaration().is_err(), "id {bad_id:?} must fail");
+        }
+
+        let outside_dir = tmp("outside-target");
+        let outside_file = outside_dir.join("secret.bin");
+        std::fs::write(&outside_file, b"abc").unwrap();
+        let store_dir = tmp("store-isolated");
+        let s = Store::at(&store_dir);
+
+        let abs_name: &'static str =
+            Box::leak(outside_file.to_string_lossy().into_owned().into_boxed_str());
+        let abs_files: &'static [FileSpec] = Box::leak(Box::new([FileSpec {
+            name: abs_name,
+            url_path: "secret.bin",
+            sha256: ABC,
+            size: 3,
+        }]));
+        let abs_pack = Pack {
+            id: "t/p",
+            files: abs_files,
+            ..pack
+        };
+        assert!(!s.is_cached(&abs_pack));
+        assert!(matches!(s.locate(&abs_pack), Err(StoreError::Verify(_))));
+        assert!(matches!(s.verify(&abs_pack), Err(StoreError::Verify(_))));
+
+        let rel_id: &'static str = Box::leak(
+            format!("../{}", outside_dir.file_name().unwrap().to_string_lossy()).into_boxed_str(),
+        );
+        let rel_files: &'static [FileSpec] = Box::leak(Box::new([FileSpec {
+            name: "secret.bin",
+            url_path: "secret.bin",
+            sha256: ABC,
+            size: 3,
+        }]));
+        let rel_pack = Pack {
+            id: rel_id,
+            files: rel_files,
+            ..pack
+        };
+        assert!(!s.is_cached(&rel_pack));
+        assert!(matches!(s.locate(&rel_pack), Err(StoreError::Verify(_))));
+        assert!(matches!(s.verify(&rel_pack), Err(StoreError::Verify(_))));
+
+        let _ = std::fs::remove_dir_all(&outside_dir);
+        let _ = std::fs::remove_dir_all(&store_dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn fetch_succeeds_when_rename_fails_but_valid_target_exists() {
+        use std::os::unix::fs::PermissionsExt;
+
+        struct PlaceTargetThenLockDir {
+            body: Vec<u8>,
+            target: PathBuf,
+            dir: PathBuf,
+            replacement: Vec<u8>,
+        }
+        struct Reader {
+            data: std::io::Cursor<Vec<u8>>,
+            target: PathBuf,
+            dir: PathBuf,
+            replacement: Vec<u8>,
+            placed: bool,
+        }
+        impl Read for Reader {
+            fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+                let n = self.data.read(buf)?;
+                if n == 0 && !self.placed {
+                    self.placed = true;
+                    std::fs::write(&self.target, &self.replacement)?;
+                    std::fs::set_permissions(&self.dir, std::fs::Permissions::from_mode(0o555))?;
+                }
+                Ok(n)
+            }
+        }
+        impl Source for PlaceTargetThenLockDir {
+            fn open(&self, _url: &str) -> Result<Box<dyn Read>, String> {
+                Ok(Box::new(Reader {
+                    data: std::io::Cursor::new(self.body.clone()),
+                    target: self.target.clone(),
+                    dir: self.dir.clone(),
+                    replacement: self.replacement.clone(),
+                    placed: false,
+                }))
+            }
+        }
+
+        static ONE: [FileSpec; 1] = [FileSpec {
+            name: "a.bin",
+            url_path: "a.bin",
+            sha256: ABC,
+            size: 3,
+        }];
+        let pack = Pack {
+            id: "t/one",
+            base_url: "https://example.invalid/m/rev1",
+            files: &ONE,
+            licence: "MIT",
+        };
+
+        let root_ok = tmp("rename-ok");
+        let s_ok = Store::at(&root_ok);
+        let dir_ok = s_ok.dir(&pack);
+        std::fs::create_dir_all(&dir_ok).unwrap();
+        let src_ok = PlaceTargetThenLockDir {
+            body: b"abc".to_vec(),
+            target: dir_ok.join("a.bin"),
+            dir: dir_ok.clone(),
+            replacement: b"abc".to_vec(),
+        };
+        let res_ok = s_ok.fetch_from(&pack, &src_ok);
+        let _ = std::fs::set_permissions(&dir_ok, std::fs::Permissions::from_mode(0o755));
+        res_ok.unwrap();
+        s_ok.verify(&pack).unwrap();
+        let _ = std::fs::remove_dir_all(&root_ok);
+
+        let root_bad = tmp("rename-bad");
+        let s_bad = Store::at(&root_bad);
+        let dir_bad = s_bad.dir(&pack);
+        std::fs::create_dir_all(&dir_bad).unwrap();
+        let src_bad = PlaceTargetThenLockDir {
+            body: b"abc".to_vec(),
+            target: dir_bad.join("a.bin"),
+            dir: dir_bad.clone(),
+            replacement: b"abd".to_vec(),
+        };
+        let res_bad = s_bad.fetch_from(&pack, &src_bad);
+        let _ = std::fs::set_permissions(&dir_bad, std::fs::Permissions::from_mode(0o755));
+        assert!(
+            matches!(res_bad, Err(StoreError::Download(_))),
+            "{res_bad:?}"
+        );
+        let _ = std::fs::remove_dir_all(&root_bad);
     }
 }

@@ -45,9 +45,9 @@ static ENV: OnceLock<Result<ort::environment::Environment, String>> = OnceLock::
 static ENV_NAME: OnceLock<&'static str> = OnceLock::new();
 
 /// Name the process-wide ONNX Runtime environment (it appears in the runtime's
-/// logs and profiles; the default is `chws`). Call before the first model is
-/// opened; afterwards, or when a different name was already set, it is an
-/// `Err` and nothing changes.
+/// logs and profiles; the default is `chws`). Call before the first use of ONNX
+/// Runtime (`available()`, `Machine::detect`, or `open()`); afterwards, or when
+/// a different name was already set, it is an `Err` and nothing changes.
 pub fn set_environment_name(name: &'static str) -> Result<(), String> {
     if ENV.get().is_some() {
         return Err(
@@ -70,7 +70,7 @@ pub fn set_environment_name(name: &'static str) -> Result<(), String> {
 fn env() -> Result<&'static ort::environment::Environment, String> {
     ENV.get_or_init(|| {
         ort::environment::init()
-            .with_name(ENV_NAME.get().copied().unwrap_or("chws"))
+            .with_name(*ENV_NAME.get_or_init(|| "chws"))
             .with_telemetry(false)
             .build()
             .map_err(|e| e.to_string())
@@ -544,5 +544,17 @@ impl Session for OrtSession {
             .lock()
             .ok()
             .and_then(|mut s| s.end_profiling().ok())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn env_init_seals_default_name_and_blocks_late_rename() {
+        Cnnx::new().available(Accelerator::Cpu).unwrap();
+        assert_eq!(ENV_NAME.get(), Some(&"chws"));
+        assert!(set_environment_name("cmbd").is_err());
     }
 }

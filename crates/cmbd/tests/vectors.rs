@@ -138,3 +138,60 @@ fn fleet_model_is_embeddinggemma_2() {
     assert_eq!(PromptScheme::NONE.query, Prompt::None);
     assert_eq!(PromptScheme::CARD.document, Prompt::Document);
 }
+
+#[test]
+fn finish_refuses_out_of_range_max_tokens() {
+    for bad in [0, 16_384] {
+        let err = finish(
+            &EMBEDDING_GEMMA_2,
+            "test",
+            None,
+            &EmbedOptions {
+                max_tokens: Some(bad),
+                ..Default::default()
+            },
+            ramp(768, 1.0),
+        )
+        .unwrap_err();
+        assert!(matches!(err, Error::Unsupported(_)), "{bad}: {err}");
+    }
+}
+
+#[test]
+fn read_set_rejects_zero_payload_and_count_overflow() {
+    let make = |dims: u32, count: u64, body: &[u8]| -> Vec<u8> {
+        let header = serde_json::to_vec(&serde_json::json!({
+            "provenance": {
+                "model": "google/embeddinggemma-2",
+                "backend": "test",
+                "prompt": "none",
+                "truncation": 8192,
+                "dims": dims,
+                "format": "f32"
+            },
+            "count": count
+        }))
+        .unwrap();
+        let mut out = Vec::new();
+        out.extend_from_slice(b"CMBV");
+        out.extend_from_slice(&[1, 0, 0, 0]);
+        out.extend_from_slice(&(header.len() as u32).to_le_bytes());
+        out.extend_from_slice(&header);
+        out.extend_from_slice(body);
+        out
+    };
+
+    let zero = make(0, 1, &[]);
+    let res_zero = std::panic::catch_unwind(|| read_set(&zero));
+    assert!(
+        matches!(res_zero, Ok(Err(Error::Format(_)))),
+        "expected Format error for dims=0, got {res_zero:?}"
+    );
+
+    let overflow = make(1, (1u64 << 62) + 1, &[0u8; 4]);
+    let res_overflow = std::panic::catch_unwind(|| read_set(&overflow));
+    assert!(
+        matches!(res_overflow, Ok(Err(Error::Format(_)))),
+        "expected Format error for count overflow, got {res_overflow:?}"
+    );
+}

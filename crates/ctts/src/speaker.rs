@@ -161,8 +161,8 @@ pub struct SentenceStream<'a> {
     speaker: &'a Speaker,
     options: SpeakOptions,
     pending: VecDeque<String>,
-    /// Pieces of the current sentence still to be spoken: (written, spoken).
-    ready: VecDeque<(String, String)>,
+    /// Pieces of the current sentence still to be spoken: (written, spoken, pause_after).
+    ready: VecDeque<(String, String, f32)>,
     index: usize,
     failed: bool,
 }
@@ -192,20 +192,24 @@ impl SentenceStream<'_> {
                 continue; // nothing to pronounce (a lone mark, a rule line)
             }
             let max = self.speaker.inner.max_sentence_chars().max(20);
-            let pieces = if spoken.chars().count() > max {
+            let pieces: Vec<String> = if spoken.chars().count() > max {
                 split::clauses(&spoken, max)
+                    .into_iter()
+                    .filter(|p| p.chars().any(char::is_alphanumeric))
+                    .collect()
             } else {
                 vec![spoken]
             };
             let whole = pieces.len() == 1;
             for piece in pieces {
-                let piece = split::ensure_terminal(&piece);
+                let pause = pause_for(&piece);
+                let spoken = split::ensure_terminal(&piece);
                 let written = if whole {
                     sentence.clone()
                 } else {
-                    piece.clone()
+                    spoken.clone()
                 };
-                self.ready.push_back((written, piece));
+                self.ready.push_back((written, spoken, pause));
             }
         }
     }
@@ -219,7 +223,7 @@ impl Iterator for SentenceStream<'_> {
             return None;
         }
         self.refill();
-        let (text, spoken) = self.ready.pop_front()?;
+        let (text, spoken, pause_after) = self.ready.pop_front()?;
         match self.speaker.inner.synthesize(&spoken, &self.options) {
             Ok(audio) => {
                 let index = self.index;
@@ -227,7 +231,7 @@ impl Iterator for SentenceStream<'_> {
                 Some(Ok(Chunk {
                     index,
                     text,
-                    pause_after: pause_for(&spoken),
+                    pause_after,
                     spoken,
                     audio,
                 }))
@@ -323,5 +327,46 @@ mod tests {
             .collect();
         assert_eq!(v.len(), 2);
         assert!(v[0].is_ok() && v[1].is_err());
+    }
+
+    #[test]
+    fn clauses_skip_punctuation_only_pieces() {
+        struct Strict(usize);
+        impl Synthesizer for Strict {
+            fn sample_rate(&self) -> u32 {
+                100
+            }
+            fn voices(&self) -> Vec<VoiceInfo> {
+                vec![VoiceInfo::new("v", Language::En, "test")]
+            }
+            fn max_sentence_chars(&self) -> usize {
+                self.0
+            }
+            fn synthesize(&self, s: &str, _: &SpeakOptions) -> Result<Audio> {
+                if !s.chars().any(char::is_alphanumeric) {
+                    return Err(Error::EmptyText);
+                }
+                Ok(Audio::new(vec![0.1; s.chars().count()], 100))
+            }
+        }
+        let sp = Speaker::new(Strict(220));
+        let text = format!("{}--", "a ".repeat(110));
+        assert!(sp.speak(&text, &SpeakOptions::default()).is_ok());
+    }
+
+    #[test]
+    fn cut_clauses_keep_clause_pause() {
+        let sp = Speaker::new(rec(40, None));
+        let text = "This is a long sentence, with another part that goes on and on.";
+        let chunks: Vec<_> = sp
+            .stream(text, &SpeakOptions::default())
+            .collect::<Result<_>>()
+            .unwrap();
+        assert!(chunks.len() >= 2, "{chunks:?}");
+        assert!(
+            (chunks[0].pause_after - 0.12).abs() < 1e-6,
+            "got pause_after {}",
+            chunks[0].pause_after
+        );
     }
 }

@@ -194,7 +194,8 @@ busy machine:
 
 The order of the options is part of the prompt, so it moves the numbers: by up
 to 0.015 on the two questions of the test. Only the processor has been
-run; `auto` chooses it, and a GPU is used only when named.
+run; `auto` tries the processor first and falls back to a GPU only if the
+processor fails, so name a GPU to ask for one.
 
 Building it needs `llama.cpp` newer than the last published `llama-cpp-2`
 release. A workspace that turns the feature on repeats the

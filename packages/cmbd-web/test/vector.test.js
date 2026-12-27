@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { Vector, readSet, writeSet, comparable, applyPrompt, titledDocument, f32ToF16Bits, f16BitsToF32 } from "../src/vector.js";
+import { Vector, readSet, writeSet, comparable, applyPrompt, titledDocument, payloadLen, f32ToF16Bits, f16BitsToF32 } from "../src/vector.js";
 
 const fx = (p) => new Uint8Array(readFileSync(new URL(`../../../fixtures/${p}`, import.meta.url)));
 const reference = () => readSet(fx("reference/embeddinggemma-2.fp32.cmbv"));
@@ -49,4 +49,37 @@ test("prompts are the model card prefixes", () => {
   assert.equal(applyPrompt("document", "x"), "title: none | text: x");
   assert.equal(titledDocument("T", "x"), "title: T | text: x");
   assert.throws(() => applyPrompt("nope", "x"));
+});
+
+test("unknown format is rejected", () => {
+  const r = reference().vectors[0].truncate(256);
+  assert.throws(() => r.convert("i8"), /unsupported/);
+  assert.throws(() => r.convert("f64"), /unsupported/);
+  assert.throws(() => payloadLen("i8", 256), /unsupported/);
+  assert.throws(() => Vector.fromPayload({ ...r.provenance, format: "i8" }, new Uint8Array(4 + r.dims)), /unsupported/);
+});
+
+test("readSet rejects truncated header and zero-dim payload", () => {
+  const enc = new TextEncoder();
+  const baseProv = {
+    model: "google/embeddinggemma-2",
+    backend: "test",
+    prompt: "none",
+    truncation: 8192,
+    dims: 1,
+    format: "f32",
+  };
+  const h1 = enc.encode(JSON.stringify({ provenance: baseProv, count: 0 }));
+  const trunc = new Uint8Array(12 + h1.length);
+  trunc.set([0x43, 0x4d, 0x42, 0x56, 1], 0);
+  new DataView(trunc.buffer).setUint32(8, h1.length + 100, true);
+  trunc.set(h1, 12);
+  assert.throws(() => readSet(trunc), /truncated header|format/);
+
+  const h2 = enc.encode(JSON.stringify({ provenance: { ...baseProv, dims: 0 }, count: 1 }));
+  const zero = new Uint8Array(12 + h2.length);
+  zero.set([0x43, 0x4d, 0x42, 0x56, 1], 0);
+  new DataView(zero.buffer).setUint32(8, h2.length, true);
+  zero.set(h2, 12);
+  assert.throws(() => readSet(zero), /format/);
 });

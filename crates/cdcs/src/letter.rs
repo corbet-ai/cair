@@ -138,6 +138,9 @@ impl LetterModel {
                 answers.len()
             )));
         }
+        if values.iter().any(|v| !v.is_finite()) {
+            return Err(fail("the answer_logprobs are not finite".into()));
+        }
         Ok(values.to_vec())
     }
 }

@@ -124,7 +124,7 @@ pub fn compare(got: &Tensor, want: &Tensor, tol: Tolerance) -> Result<Agreement,
             Err("values differ".into())
         };
     };
-    if a.iter().any(|x| !x.is_finite()) {
+    if a.iter().any(|x| !x.is_finite()) || b.iter().any(|y| !y.is_finite()) {
         return Err("not finite".into());
     }
     let (mut dot, mut na, mut nb, mut max_abs) = (0f64, 0f64, 0f64, 0f32);
@@ -141,10 +141,13 @@ pub fn compare(got: &Tensor, want: &Tensor, tol: Tolerance) -> Result<Agreement,
     } else {
         (dot / (na.sqrt() * nb.sqrt())) as f32
     };
-    if cosine < tol.min_cosine {
+    if !cosine.is_finite() || cosine < tol.min_cosine {
         return Err(format!("cosine {cosine:.5} below bar {}", tol.min_cosine));
     }
-    if tol.max_abs.is_some_and(|m| max_abs > m) {
+    if tol
+        .max_abs
+        .is_some_and(|m| !max_abs.is_finite() || max_abs > m)
+    {
         return Err(format!(
             "largest difference {max_abs} above {}",
             tol.max_abs.unwrap()
@@ -355,16 +358,19 @@ pub fn compare_int(got: &Tensor, want: &Tensor, max_abs: i64) -> Result<i64, Str
     let (Some(a), Some(b)) = (wide(got), wide(want)) else {
         return Err(format!("{} is not an integer type", got.dtype()));
     };
-    let worst = a
+    if max_abs < 0 {
+        return Err(format!("negative allowed difference {max_abs}"));
+    }
+    let worst: u64 = a
         .iter()
         .zip(&b)
-        .map(|(x, y)| (x - y).abs())
+        .map(|(x, y)| x.abs_diff(*y))
         .max()
         .unwrap_or(0);
-    if worst > max_abs {
+    if worst > max_abs as u64 {
         Err(format!("integers differ by {worst}, allowed {max_abs}"))
     } else {
-        Ok(worst)
+        Ok(worst as i64)
     }
 }
 
@@ -457,11 +463,14 @@ fn across(
                     Expect::Recorded(_) => {
                         take(compare(g, w, tol).map_err(|e| format!("{n}: {e}"))?)
                     }
+                    Expect::RecordedRows(_) => {
+                        take(compare_rows(g, w, tol).map_err(|e| format!("{n}: {e}"))?)
+                    }
                     Expect::IntWithin { max_abs, .. } => {
                         compare_int(g, w, *max_abs).map_err(|e| format!("{n}: {e}"))?;
                     }
-                    other => {
-                        other.check(g, tol).map_err(|e| format!("{n}: {e}"))?;
+                    Expect::NotSilent { .. } | Expect::Check(_) => {
+                        e.check(g, tol).map_err(|e| format!("{n}: {e}"))?;
                     }
                 }
             }
@@ -510,7 +519,15 @@ pub fn agree_across_devices_specs(
         .map_err(|e| format!("cpu: failed to open: {e}"))?;
     let reference: Vec<Vec<(String, Tensor)>> = cases
         .iter()
-        .map(|c| run_case(cpu.as_ref(), c).map_err(|e| format!("cpu: {}: {e}", c.name)))
+        .map(|c| {
+            let outs = run_case(cpu.as_ref(), c).map_err(|e| format!("cpu: {}: {e}", c.name))?;
+            for (n, t) in &outs {
+                if floats(t).is_some_and(|v| v.iter().any(|x| !x.is_finite())) {
+                    return Err(format!("cpu: {}: output {n} is not finite", c.name));
+                }
+            }
+            Ok(outs)
+        })
         .collect::<Result<_, _>>()?;
     let mut reports = Vec::new();
     for &a in backend
@@ -538,6 +555,14 @@ pub fn agree_across_devices_specs(
                     Ok(g) => g,
                     Err(e) => return DeviceVerdict::Disagrees(format!("{}: {e}", c.name)),
                 };
+                for (n, t) in &got {
+                    if floats(t).is_some_and(|v| v.iter().any(|x| !x.is_finite())) {
+                        return DeviceVerdict::Disagrees(format!(
+                            "{}: output {n} is not finite",
+                            c.name
+                        ));
+                    }
+                }
                 match across(c, want, &got, tol) {
                     Ok(ag) => {
                         cos = cos.min(ag.cosine);
@@ -1285,8 +1310,112 @@ mod tests {
         assert!((ok.cosine - 0.8).abs() < 1e-6, "{ok:?}");
         assert!((ok.max_abs - 0.6).abs() < 1e-6);
         // As an expectation, in a check and across devices.
+        struct BatchDevices {
+            cpu: Tensor,
+            gpu: Tensor,
+        }
+        struct FixedTensor(Tensor);
+        impl Session for FixedTensor {
+            fn inputs(&self) -> Vec<TensorInfo> {
+                vec![]
+            }
+            fn outputs(&self) -> Vec<TensorInfo> {
+                vec![]
+            }
+            fn run(
+                &self,
+                _i: &[(&str, &Tensor)],
+                _o: &[&str],
+            ) -> Result<Vec<(String, Tensor)>, String> {
+                Ok(vec![("y".into(), self.0.clone())])
+            }
+        }
+        impl Backend for BatchDevices {
+            fn id(&self) -> &'static str {
+                "batch"
+            }
+            fn format(&self) -> Format {
+                Format::Onnx
+            }
+            fn accelerators(&self) -> &'static [Accelerator] {
+                &[Accelerator::Cpu, Accelerator::Vulkan]
+            }
+            fn available(&self, _a: Accelerator) -> Result<(), String> {
+                Ok(())
+            }
+            fn presence(&self, _a: Accelerator, _p: Platform) -> Presence {
+                Presence::Present
+            }
+            fn open(
+                &self,
+                _m: &Path,
+                a: Accelerator,
+                _o: &OpenOptions,
+            ) -> Result<Box<dyn Session>, String> {
+                let t = if a == Accelerator::Cpu {
+                    self.cpu.clone()
+                } else {
+                    self.gpu.clone()
+                };
+                Ok(Box::new(FixedTensor(t)))
+            }
+        }
+
         let spec = Spec::new("batch", vec![]).expect("y", Expect::RecordedRows(want.clone()));
-        let _ = spec; // checked below against a session that returns `got`
+        let dev_bad = BatchDevices {
+            cpu: want.clone(),
+            gpu: got.clone(),
+        };
+        let reports = agree_across_devices_specs(
+            &dev_bad,
+            LINUX,
+            Path::new("m"),
+            &OpenOptions::default(),
+            std::slice::from_ref(&spec),
+            tol,
+        )
+        .unwrap();
+        match &reports[0].verdict {
+            DeviceVerdict::Disagrees(msg) => assert!(msg.contains("row 3"), "{msg}"),
+            other => panic!("expected Disagrees for bad row 3, got {other:?}"),
+        }
+        let reports_ok = agree_across_devices_specs(
+            &dev_bad,
+            LINUX,
+            Path::new("m"),
+            &OpenOptions::default(),
+            std::slice::from_ref(&spec),
+            Tolerance {
+                min_cosine: 0.7,
+                max_abs: None,
+            },
+        )
+        .unwrap();
+        match &reports_ok[0].verdict {
+            DeviceVerdict::Agrees(ag) => {
+                assert!((ag.cosine - 0.8).abs() < 1e-6, "{ag:?}");
+                assert!((ag.max_abs - 0.6).abs() < 1e-6, "{ag:?}");
+            }
+            other => panic!("expected Agrees with worst row values, got {other:?}"),
+        }
+        // GPU matches the static recording in `spec`, but disagrees with the CPU.
+        let dev_cpu_diff = BatchDevices {
+            cpu: got.clone(),
+            gpu: want.clone(),
+        };
+        let reports_cpu = agree_across_devices_specs(
+            &dev_cpu_diff,
+            LINUX,
+            Path::new("m"),
+            &OpenOptions::default(),
+            std::slice::from_ref(&spec),
+            tol,
+        )
+        .unwrap();
+        match &reports_cpu[0].verdict {
+            DeviceVerdict::Disagrees(msg) => assert!(msg.contains("row 3"), "{msg}"),
+            other => panic!("expected Disagrees against CPU output, got {other:?}"),
+        }
         assert!(compare_rows(&want, &want, tol).is_ok());
         let one = Tensor::f32(vec![4], good.to_vec()).unwrap();
         assert!(
@@ -1335,5 +1464,123 @@ mod tests {
         let good = Rows(vec![1.0, 0.0, 0.0, 1.0]);
         let ok = check_specs(&good, &[mk(Expect::RecordedRows(want))], tol).unwrap();
         assert!(ok.contains("cosine 1.00000"), "{ok}");
+    }
+
+    #[test]
+    fn non_finite_reference_and_cpu_outputs_are_rejected() {
+        let got = Tensor::f32(vec![2], vec![1.0, 2.0]).unwrap();
+        let nan = Tensor::f32(vec![2], vec![f32::NAN, f32::NAN]).unwrap();
+        let inf = Tensor::f32(vec![2], vec![f32::INFINITY, 2.0]).unwrap();
+        let tol = Tolerance {
+            min_cosine: 0.999,
+            max_abs: Some(1e-6),
+        };
+        let e = compare(&got, &nan, tol).unwrap_err();
+        assert!(e.contains("finite"), "{e}");
+        let e = compare(&got, &inf, tol).unwrap_err();
+        assert!(e.contains("finite"), "{e}");
+
+        struct FixedPair {
+            cpu: Vec<f32>,
+            gpu: Vec<f32>,
+        }
+        struct FixedVec(Vec<f32>);
+        impl Session for FixedVec {
+            fn inputs(&self) -> Vec<TensorInfo> {
+                vec![]
+            }
+            fn outputs(&self) -> Vec<TensorInfo> {
+                vec![]
+            }
+            fn run(
+                &self,
+                _i: &[(&str, &Tensor)],
+                _o: &[&str],
+            ) -> Result<Vec<(String, Tensor)>, String> {
+                Ok(vec![(
+                    "y".into(),
+                    Tensor::f32(vec![2], self.0.clone()).unwrap(),
+                )])
+            }
+        }
+        impl Backend for FixedPair {
+            fn id(&self) -> &'static str {
+                "pair"
+            }
+            fn format(&self) -> Format {
+                Format::Onnx
+            }
+            fn accelerators(&self) -> &'static [Accelerator] {
+                &[Accelerator::Cpu, Accelerator::Vulkan]
+            }
+            fn available(&self, _a: Accelerator) -> Result<(), String> {
+                Ok(())
+            }
+            fn presence(&self, _a: Accelerator, _p: Platform) -> Presence {
+                Presence::Present
+            }
+            fn open(
+                &self,
+                _m: &Path,
+                a: Accelerator,
+                _o: &OpenOptions,
+            ) -> Result<Box<dyn Session>, String> {
+                let v = if a == Accelerator::Cpu {
+                    self.cpu.clone()
+                } else {
+                    self.gpu.clone()
+                };
+                Ok(Box::new(FixedVec(v)))
+            }
+        }
+
+        let cpu_nan = FixedPair {
+            cpu: vec![f32::NAN, 1.0],
+            gpu: vec![1.0, 1.0],
+        };
+        let spec_rec = Spec::new("nan", vec![]).expect("y", Expect::Recorded(got.clone()));
+        let e = agree_across_devices_specs(
+            &cpu_nan,
+            LINUX,
+            Path::new("m"),
+            &OpenOptions::default(),
+            &[spec_rec],
+            tol,
+        )
+        .unwrap_err();
+        assert!(e.contains("cpu") && e.contains("finite"), "{e}");
+
+        let gpu_nan = FixedPair {
+            cpu: vec![1.0, 1.0],
+            gpu: vec![f32::NAN, 1.0],
+        };
+        let spec_chk = Spec::new("nan", vec![]).expect("y", Expect::Check(Arc::new(|_| Ok(()))));
+        let reports = agree_across_devices_specs(
+            &gpu_nan,
+            LINUX,
+            Path::new("m"),
+            &OpenOptions::default(),
+            &[spec_chk],
+            tol,
+        )
+        .unwrap();
+        match &reports[0].verdict {
+            DeviceVerdict::Disagrees(msg) => assert!(msg.contains("finite"), "{msg}"),
+            other => panic!("expected Disagrees for non-finite GPU output, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn compare_int_handles_extreme_i64_and_negative_bound() {
+        let a = Tensor::i64(vec![1], vec![i64::MAX]).unwrap();
+        let b = Tensor::i64(vec![1], vec![-1]).unwrap();
+        assert!(compare_int(&a, &b, 0).is_err());
+
+        let min = Tensor::i64(vec![1], vec![i64::MIN]).unwrap();
+        let max = Tensor::i64(vec![1], vec![i64::MAX]).unwrap();
+        assert!(compare_int(&min, &max, i64::MAX).is_err());
+
+        let five = Tensor::i64(vec![1], vec![5]).unwrap();
+        assert!(compare_int(&five, &five, -1).is_err());
     }
 }

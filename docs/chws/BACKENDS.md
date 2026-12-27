@@ -112,9 +112,10 @@ type-checks for `aarch64-apple-darwin` and `x86_64-pc-windows-msvc`
 5. Run `chws::conformance::run_suite` with the library's cases on `Metal`
    against `Cpu`, and record the numbers here.
 6. Add the accelerator-to-stream mapping (`mx.set_default_device`: the GPU
-   stream or the CPU stream) in `open`, and the memory budget: Apple silicon
-   shares memory, so `Hardware::gpu_memory_budget` already answers with the
-   RAM.
+   stream or the CPU stream) in `open`, and macOS RAM probing in
+   `chws::probe`: Apple silicon shares memory, so `Hardware::gpu_memory_budget`
+   returns `cpu.ram_bytes` once that is populated (today `probe::scan` only reads
+   Linux `/proc/meminfo`, so `ram_bytes` is `None` on macOS and Windows).
 
 ## Not in scope of the survey
 

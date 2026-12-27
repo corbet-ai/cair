@@ -183,7 +183,8 @@ pub struct Npu {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Cpu {
     pub threads: usize,
-    /// Installed memory in bytes, when known.
+    /// Installed memory in bytes, when known (read from `/proc/meminfo` on
+    /// Linux; `None` elsewhere).
     pub ram_bytes: Option<u64>,
 }
 
@@ -200,14 +201,16 @@ impl Hardware {
     /// dedicated video memory of the biggest GPU, or the main memory when the
     /// GPU shares it. `None` when it cannot be known.
     pub fn gpu_memory_budget(&self) -> Option<u64> {
-        let dedicated = self.gpus.iter().filter_map(|g| g.vram_bytes).max();
-        if dedicated.is_some() {
-            return dedicated;
+        let mut best: Option<u64> = None;
+        for g in &self.gpus {
+            let mem = g.vram_bytes.or(if g.unified_memory {
+                self.cpu.ram_bytes
+            } else {
+                None
+            })?;
+            best = Some(best.map_or(mem, |b| b.max(mem)));
         }
-        if self.gpus.iter().any(|g| g.unified_memory) {
-            return self.cpu.ram_bytes;
-        }
-        None
+        best
     }
 
     /// One line per device, for logs and `--why` output.
@@ -453,10 +456,13 @@ mod tests {
         let r = root("mac");
         assert_eq!(presence_in(&r, Accelerator::Metal, mac), Presence::Present);
         assert_eq!(presence_in(&r, Accelerator::Cuda, mac), Presence::Absent);
-        let h = scan_in(&r, mac);
+        let mut h = scan_in(&r, mac);
         assert_eq!(h.gpus.len(), 1);
         assert!(h.gpus[0].unified_memory);
-        assert_eq!(h.gpu_memory_budget(), h.cpu.ram_bytes);
+        assert_eq!(h.cpu.ram_bytes, None);
+        assert_eq!(h.gpu_memory_budget(), None);
+        h.cpu.ram_bytes = Some(16 << 30);
+        assert_eq!(h.gpu_memory_budget(), Some(16 << 30));
     }
 
     #[test]
@@ -512,5 +518,87 @@ mod tests {
         assert_eq!(h.gpus.len(), 1);
         assert_eq!(h.gpus[0].vendor, Vendor::Nvidia);
         assert_eq!(h.gpus[0].vram_bytes, None, "unknown is not zero");
+    }
+
+    #[test]
+    fn gpu_memory_budget_is_unknown_when_any_gpu_has_unknown_memory() {
+        let hybrid = Hardware {
+            cpu: Cpu {
+                threads: 8,
+                ram_bytes: Some(32 << 30),
+            },
+            gpus: vec![
+                Gpu {
+                    vendor: Vendor::Amd,
+                    device_id: None,
+                    driver: Some("amdgpu".into()),
+                    vram_bytes: Some(512 << 20),
+                    unified_memory: false,
+                },
+                Gpu {
+                    vendor: Vendor::Nvidia,
+                    device_id: None,
+                    driver: Some("nvidia".into()),
+                    vram_bytes: None,
+                    unified_memory: false,
+                },
+            ],
+            npus: vec![],
+        };
+        assert_eq!(hybrid.gpu_memory_budget(), None);
+
+        let two_known = Hardware {
+            cpu: Cpu {
+                threads: 8,
+                ram_bytes: Some(32 << 30),
+            },
+            gpus: vec![
+                Gpu {
+                    vendor: Vendor::Amd,
+                    device_id: None,
+                    driver: None,
+                    vram_bytes: Some(4 << 30),
+                    unified_memory: false,
+                },
+                Gpu {
+                    vendor: Vendor::Nvidia,
+                    device_id: None,
+                    driver: None,
+                    vram_bytes: Some(16 << 30),
+                    unified_memory: false,
+                },
+            ],
+            npus: vec![],
+        };
+        assert_eq!(two_known.gpu_memory_budget(), Some(16 << 30));
+
+        let mixed_unknown_ram = Hardware {
+            cpu: Cpu {
+                threads: 8,
+                ram_bytes: None,
+            },
+            gpus: vec![
+                Gpu {
+                    vendor: Vendor::Amd,
+                    device_id: None,
+                    driver: None,
+                    vram_bytes: Some(4 << 30),
+                    unified_memory: false,
+                },
+                Gpu {
+                    vendor: Vendor::Apple,
+                    device_id: None,
+                    driver: None,
+                    vram_bytes: None,
+                    unified_memory: true,
+                },
+            ],
+            npus: vec![],
+        };
+        assert_eq!(mixed_unknown_ram.gpu_memory_budget(), None);
+
+        let mut mixed_known_ram = mixed_unknown_ram;
+        mixed_known_ram.cpu.ram_bytes = Some(32 << 30);
+        assert_eq!(mixed_known_ram.gpu_memory_budget(), Some(32 << 30));
     }
 }

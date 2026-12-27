@@ -64,13 +64,19 @@ pub fn read_set(bytes: &[u8]) -> Result<VectorSet> {
         return Err(bad("not a version 1 cmbv file"));
     }
     let hlen = u32::from_le_bytes(bytes[8..12].try_into().unwrap()) as usize;
+    let header_end = 12usize
+        .checked_add(hlen)
+        .ok_or_else(|| bad("truncated header"))?;
     let body = bytes
-        .get(12 + hlen..)
+        .get(header_end..)
         .ok_or_else(|| bad("truncated header"))?;
     let h: Header =
-        serde_json::from_slice(&bytes[12..12 + hlen]).map_err(|e| Error::Format(e.to_string()))?;
+        serde_json::from_slice(&bytes[12..header_end]).map_err(|e| Error::Format(e.to_string()))?;
     let s = h.provenance.format.payload_len(h.provenance.dims);
-    if body.len() as u64 != s as u64 * h.count {
+    if s == 0 {
+        return Err(bad("zero payload length"));
+    }
+    if (s as u64).checked_mul(h.count) != Some(body.len() as u64) {
         return Err(bad("payload length does not match count"));
     }
     let vectors = body

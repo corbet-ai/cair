@@ -81,10 +81,6 @@ fn host_port(url: &str) -> Option<String> {
     scheme_host_port(url).map(|(_, host)| host)
 }
 
-fn effective_timeout(requested: Duration, decl: &RuntimeDecl) -> Duration {
-    requested.min(Duration::from_secs(decl.timeout_secs))
-}
-
 /// The base URL requests over a unix socket name. The connection goes to the
 /// socket whatever this says, but `ureq` resolves the host first: an address
 /// literal, so that nothing is looked up.
@@ -209,9 +205,8 @@ pub fn probe(decl: &RuntimeDecl, timeout: Duration) -> ProbeStatus {
         return ProbeStatus::Undeclared;
     }
     let endpoint = decl.endpoint.trim();
-    let timeout = effective_timeout(timeout, decl);
     // The agent that reaches the endpoint, and the base URL its requests name.
-    let (agent, base) = if endpoint.starts_with('/') {
+    let (agent, base) = if endpoint.starts_with('/') && !endpoint.starts_with("//") {
         let config = agent_config(timeout).proxy(None).build();
         (socket::agent(Path::new(endpoint), config), SOCKET_BASE)
     } else if !has_userinfo(endpoint)

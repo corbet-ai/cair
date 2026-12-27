@@ -356,7 +356,10 @@ impl LocalEmbedder {
 
     /// Number of tokens `text` has for this model (before any task prefix).
     pub fn count_tokens(&self, text: &str) -> usize {
-        self.tokenize(text, None).map(|t| t.len()).unwrap_or(0)
+        self.tokenizer
+            .encode(text, true)
+            .map(|e| e.get_ids().len())
+            .unwrap_or_else(|_| text.len())
     }
 
     fn tokenize(&self, text: &str, limit: Option<u32>) -> Result<Vec<i64>> {
@@ -383,6 +386,17 @@ impl Embedder for LocalEmbedder {
     }
 
     fn embed(&self, texts: &[&str], options: &EmbedOptions) -> Result<Embedded> {
+        if let Some(d) = options.dims {
+            self.preset.check_dims(d)?;
+        }
+        if let Some(m) = options.max_tokens
+            && (m == 0 || m > self.preset.max_tokens)
+        {
+            return Err(Error::Unsupported(format!(
+                "{} context window is 1..={} tokens, not {m}",
+                self.preset.id, self.preset.max_tokens
+            )));
+        }
         let tokens: Vec<Vec<i64>> = texts
             .iter()
             .map(|t| self.tokenize(&options.prompt.apply(t), options.max_tokens))
@@ -452,5 +466,91 @@ mod tests {
             ]
         );
         assert!(Variant::ALL.iter().all(|v| v.files()[0].1 == 32_170_510));
+    }
+
+    struct PanicSession;
+
+    impl Session for PanicSession {
+        fn inputs(&self) -> Vec<chws::TensorInfo> {
+            vec![]
+        }
+        fn outputs(&self) -> Vec<chws::TensorInfo> {
+            vec![]
+        }
+        fn run(
+            &self,
+            _inputs: &[(&str, &chws::Tensor)],
+            _outputs: &[&str],
+        ) -> std::result::Result<Vec<(String, chws::Tensor)>, String> {
+            panic!("session should not be called");
+        }
+    }
+
+    fn fake_embedder() -> LocalEmbedder {
+        let json = r#"{
+            "version": "1.0",
+            "model": {
+                "type": "WordLevel",
+                "vocab": { "a": 0, "<unk>": 1 },
+                "unk_token": "<unk>"
+            },
+            "pre_tokenizer": { "type": "Whitespace" }
+        }"#;
+        let tokenizer: Tokenizer = json.parse().unwrap();
+        LocalEmbedder {
+            variant: Variant::Q4,
+            preset: EMBEDDING_GEMMA_2,
+            tokenizer,
+            session: Box::new(PanicSession),
+            pad_id: 0,
+            selection: Selection {
+                backend: "cnnx",
+                format: chws::format::Format::Onnx,
+                request: DeviceRequest::Only(Accelerator::Cpu),
+                policy: chws::AutoPolicy::default(),
+                chosen: Some(Accelerator::Cpu),
+                attempts: vec![],
+            },
+            max_batch: 8,
+        }
+    }
+
+    #[test]
+    fn count_tokens_does_not_truncate_at_max_tokens() {
+        let e = fake_embedder();
+        let long = "a ".repeat(10_000);
+        assert_eq!(e.count_tokens(&long), 10_000);
+    }
+
+    #[test]
+    fn embed_refuses_invalid_dims_before_running_session() {
+        let e = fake_embedder();
+        let err = e
+            .embed(
+                &["a"],
+                &EmbedOptions {
+                    dims: Some(100),
+                    ..Default::default()
+                },
+            )
+            .unwrap_err();
+        assert!(matches!(err, Error::Unsupported(_)), "{err}");
+    }
+
+    #[test]
+    fn embed_refuses_out_of_range_max_tokens_before_running_session() {
+        let e = fake_embedder();
+        for bad in [0, 16_384] {
+            let err = e
+                .embed(
+                    &["a"],
+                    &EmbedOptions {
+                        max_tokens: Some(bad),
+                        ..Default::default()
+                    },
+                )
+                .unwrap_err();
+            assert!(matches!(err, Error::Unsupported(_)), "{bad}: {err}");
+        }
     }
 }

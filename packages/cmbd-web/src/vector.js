@@ -42,7 +42,14 @@ function promptsPair(a, b) {
   return a === b || (QUERY_SIDE.includes(a) && b === "document") || (a === "document" && QUERY_SIDE.includes(b));
 }
 
+function checkFormat(format) {
+  if (format !== "f32" && format !== "f16" && format !== "int8") {
+    throw new Error(`unsupported: unknown format ${JSON.stringify(format)}`);
+  }
+}
+
 export function payloadLen(format, dims) {
+  checkFormat(format);
   return format === "f32" ? dims * 4 : format === "f16" ? dims * 2 : 4 + dims;
 }
 
@@ -111,6 +118,7 @@ export class Vector {
   get format() { return this.provenance.format; }
 
   toF32() {
+    checkFormat(this.format);
     switch (this.format) {
       case "f32": return Float32Array.from(this.data);
       case "f16": return Float32Array.from(this.data, f16BitsToF32);
@@ -135,6 +143,7 @@ export class Vector {
   }
 
   convert(format) {
+    checkFormat(format);
     if (format === this.format) return this;
     const x = this.toF32();
     const provenance = { ...this.provenance, format };
@@ -155,6 +164,7 @@ export class Vector {
   }
 
   toPayload() {
+    checkFormat(this.format);
     const out = new Uint8Array(payloadLen(this.format, this.dims));
     const dv = new DataView(out.buffer);
     if (this.format === "f32") this.data.forEach((x, i) => dv.setFloat32(i * 4, x, true));
@@ -167,6 +177,7 @@ export class Vector {
   }
 
   static fromPayload(provenance, bytes) {
+    checkFormat(provenance.format);
     const want = payloadLen(provenance.format, provenance.dims);
     if (bytes.length !== want) throw new Error(`format: payload is ${bytes.length} bytes, expected ${want}`);
     const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
@@ -229,10 +240,14 @@ export function writeSet(vectors) {
 export function readSet(bytes) {
   if (bytes.length < 12 || MAGIC.some((m, i) => bytes[i] !== m) || bytes[4] !== 1) throw new Error("format: not a version 1 cmbv file");
   const hlen = new DataView(bytes.buffer, bytes.byteOffset).getUint32(8, true);
+  if (12 + hlen > bytes.length) throw new Error("format: truncated header");
   const h = JSON.parse(new TextDecoder().decode(bytes.subarray(12, 12 + hlen)));
   const { backend_model, ...rest } = h.provenance;
   const provenance = { ...(backend_model ? { ...rest, backendModel: backend_model } : rest), truncation: rest.truncation ?? 8192 };
+  if (!Number.isInteger(provenance.dims) || provenance.dims < 0) throw new Error("format: invalid dimensions");
+  if (!Number.isInteger(h.count) || h.count < 0) throw new Error("format: invalid count");
   const s = payloadLen(provenance.format, provenance.dims);
+  if (s === 0) throw new Error("format: zero payload length");
   const body = bytes.subarray(12 + hlen);
   if (body.length !== s * h.count) throw new Error("format: payload length does not match count");
   const vectors = Array.from({ length: h.count }, (_, i) => Vector.fromPayload(provenance, body.slice(i * s, (i + 1) * s)));

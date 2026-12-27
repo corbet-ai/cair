@@ -75,10 +75,15 @@ impl Audio {
     /// The audio at another sample rate (windowed-sinc interpolation with a
     /// low-pass at the lower of the two Nyquist frequencies).
     pub fn resampled(&self, rate: u32) -> Audio {
-        if rate == self.sample_rate || self.samples.is_empty() || rate == 0 {
+        if rate == self.sample_rate || self.samples.is_empty() || rate == 0 || self.sample_rate == 0
+        {
             return Audio::new(
                 self.samples.clone(),
-                if rate == 0 { self.sample_rate } else { rate },
+                if rate == 0 || self.sample_rate == 0 {
+                    self.sample_rate
+                } else {
+                    rate
+                },
             );
         }
         let ratio = rate as f64 / self.sample_rate as f64;
@@ -208,5 +213,12 @@ mod tests {
         assert_eq!(a.samples.len(), 250);
         assert_eq!(a.samples[100], 0.0);
         assert!((a.seconds() - 0.25).abs() < 1e-6);
+    }
+
+    #[test]
+    fn resampling_zero_source_rate_does_not_panic() {
+        let a = Audio::new(vec![0.1], 0).resampled(16_000);
+        assert_eq!(a.samples, vec![0.1]);
+        assert_eq!(a.sample_rate, 0);
     }
 }

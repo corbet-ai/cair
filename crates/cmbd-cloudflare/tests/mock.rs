@@ -198,3 +198,69 @@ fn meter_can_refuse_before_any_request() {
     ));
     assert!(seen.lock().unwrap().is_empty());
 }
+
+#[test]
+fn invalid_neurons_header_is_ignored() {
+    let (url, _) = mock(vec![
+        (200, "cf-ai-neurons: -5\r\n", answer(1)),
+        (200, "cf-ai-neurons: NaN\r\n", answer(1)),
+        (200, "cf-ai-neurons: inf\r\n", answer(1)),
+    ]);
+    let ledger = Arc::new(Ledger::default());
+    let e = CloudflareEmbedder::new("a", "t")
+        .base_url(url)
+        .meter(ledger.clone());
+    for _ in 0..3 {
+        let out = e.embed(&["hello"], &EmbedOptions::default()).unwrap();
+        assert!(
+            out.cost.is_none(),
+            "expected unknown cost, got {:?}",
+            out.cost
+        );
+    }
+    let log = ledger.0.lock().unwrap().clone();
+    let commits: Vec<_> = log.iter().filter(|l| l.starts_with("commit")).collect();
+    assert_eq!(commits.len(), 3, "{log:?}");
+    for c in commits {
+        assert!(
+            !c.contains("-5") && !c.contains("NaN") && !c.contains("inf"),
+            "invalid header committed: {c}"
+        );
+    }
+}
+
+#[test]
+fn missing_neurons_header_in_one_batch_returns_unknown_cost() {
+    let (url, _) = mock(vec![
+        (200, "", answer(1)),
+        (200, "cf-ai-neurons: 0.10\r\n", answer(1)),
+    ]);
+    let e = CloudflareEmbedder::new("a", "t").base_url(url).max_batch(1);
+    let out = e.embed(&["x", "y"], &EmbedOptions::default()).unwrap();
+    assert!(
+        out.cost.is_none(),
+        "expected unknown cost, got {:?}",
+        out.cost
+    );
+}
+
+#[test]
+fn invalid_dims_refused_before_request_or_meter() {
+    let (url, seen) = mock(vec![(200, "cf-ai-neurons: 0.1\r\n", answer(1))]);
+    let ledger = Arc::new(Ledger::default());
+    let e = CloudflareEmbedder::new("a", "t")
+        .base_url(url)
+        .meter(ledger.clone());
+    let err = e
+        .embed(
+            &["hello"],
+            &EmbedOptions {
+                dims: Some(100),
+                ..Default::default()
+            },
+        )
+        .unwrap_err();
+    assert!(matches!(err, Error::Unsupported(_)), "{err}");
+    assert!(seen.lock().unwrap().is_empty());
+    assert!(ledger.0.lock().unwrap().is_empty());
+}

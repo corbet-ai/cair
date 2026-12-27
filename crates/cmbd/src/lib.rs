@@ -99,6 +99,14 @@ pub fn finish(
             native
         )));
     }
+    if let Some(m) = options.max_tokens
+        && (m == 0 || m > preset.max_tokens)
+    {
+        return Err(Error::Unsupported(format!(
+            "{} context window is 1..={} tokens, not {m}",
+            preset.id, preset.max_tokens
+        )));
+    }
     let mut v = Vector::new_f32(
         Provenance {
             model: preset.id.to_string(),

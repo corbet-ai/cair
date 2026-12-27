@@ -130,7 +130,8 @@ its own.
 first dimension, so one wrong text among right ones is not hidden by the cosine
 of the flattened batch; the error names the row. `cnnx::set_environment_name(
 "cmbd")` names the process-wide ONNX Runtime environment (logs and profiles
-only; default `chws`); it must come before the first open and is an `Err` after.
+only; default `chws`); it must come before the first use of ONNX Runtime
+(`available()`, `Machine::detect`, or `open()`) and is an `Err` after.
 
 ### `Session::run_owned`
 

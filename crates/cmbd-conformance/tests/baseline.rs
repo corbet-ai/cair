@@ -42,6 +42,22 @@ fn baseline(v: Variant, acc: Accelerator) -> Vec<cmbd::Vector> {
         .vectors
 }
 
+fn least_cosine(got: &[cmbd::Vector], want: &[cmbd::Vector]) -> f32 {
+    if got.is_empty() {
+        return f32::NAN;
+    }
+    got.iter()
+        .zip(want)
+        .map(|(g, w)| g.cosine(w).unwrap())
+        .fold(f32::INFINITY, |a, b| {
+            if a.is_nan() || b.is_nan() {
+                f32::NAN
+            } else {
+                a.min(b)
+            }
+        })
+}
+
 #[test]
 fn the_vectors_equal_the_recording_on_the_same_device() {
     let texts = baseline_texts();
@@ -71,13 +87,35 @@ fn the_vectors_equal_the_recording_on_the_same_device() {
             let got = e.embed(&refs, &EmbedOptions::default()).unwrap().vectors;
             let want = baseline(v, acc);
             assert_eq!(got.len(), want.len());
-            let min = got
-                .iter()
-                .zip(&want)
-                .map(|(g, w)| g.cosine(w).unwrap())
-                .fold(f32::INFINITY, f32::min);
+            let min = least_cosine(&got, &want);
             println!("{acc} {v:?}: least cosine to the recording {min:.6}");
-            assert!(min >= 0.99999, "{acc} {v:?}: cosine {min}");
+            assert!(
+                min.is_finite() && min >= 0.99999,
+                "{acc} {v:?}: cosine {min}"
+            );
         }
     }
+}
+
+#[test]
+fn least_cosine_propagates_nan() {
+    let make = |vals: Vec<f32>| {
+        cmbd::Vector::new_f32(
+            cmbd::Provenance {
+                model: "google/embeddinggemma-2".into(),
+                backend: "test".into(),
+                backend_model: None,
+                prompt: "none".into(),
+                truncation: 8192,
+                dims: vals.len() as u32,
+                format: cmbd::Format::F32,
+            },
+            vals,
+        )
+    };
+    let want = vec![make(vec![1.0; 768]), make(vec![1.0; 768])];
+    let partial = vec![make(vec![f32::NAN; 768]), make(vec![1.0; 768])];
+    assert!(least_cosine(&partial, &want).is_nan());
+    let all_nan = vec![make(vec![f32::NAN; 768]), make(vec![f32::NAN; 768])];
+    assert!(least_cosine(&all_nan, &want).is_nan());
 }

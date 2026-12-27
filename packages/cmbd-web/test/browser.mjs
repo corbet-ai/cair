@@ -13,6 +13,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { resolveStaticPath } from "./harness.js";
 
 // CMBD_WEB_GPU=real uses the machine GPU through Vulkan (ANGLE); verified on an
 // AMD RDNA2 card (RADV) where it exposes shader-f16. The default is SwiftShader.
@@ -27,12 +28,18 @@ const roots = {
   "/fixtures/": path.resolve(pkg, "../../fixtures"),
 };
 const server = http.createServer((req, res) => {
-  const u = decodeURIComponent(req.url.split("?")[0]);
+  let u;
+  try {
+    u = decodeURIComponent(req.url.split("?")[0]);
+  } catch {
+    res.writeHead(400).end();
+    return;
+  }
   if (u === "/test.html") { res.writeHead(200, { "content-type": "text/html" }); res.end(fs.readFileSync(path.join(here, "browser.html"))); return; }
   for (const [prefix, dir] of Object.entries(roots)) {
     if (!u.startsWith(prefix)) continue;
-    const f = path.join(dir, u.slice(prefix.length));
-    if (f.startsWith(dir) && fs.existsSync(f) && fs.statSync(f).isFile()) {
+    const f = resolveStaticPath(dir, u.slice(prefix.length));
+    if (f) {
       const type = f.endsWith(".js") || f.endsWith(".mjs") ? "text/javascript" : f.endsWith(".wasm") ? "application/wasm" : "application/octet-stream";
       res.writeHead(200, { "content-type": type, "content-length": fs.statSync(f).size });
       fs.createReadStream(f).pipe(res);

@@ -7,16 +7,40 @@
 // which is what a self-hosting web app does. Otherwise it returns nothing and
 // createEmbedder uses the Node build (native onnxruntime, device "cpu").
 
+import fs from "node:fs";
+import path from "node:path";
+
+export function resolveStaticPath(base, relPath) {
+  let realBase, realFile;
+  try {
+    realBase = fs.realpathSync(base);
+    realFile = fs.realpathSync(path.join(realBase, relPath));
+  } catch {
+    return null;
+  }
+  const prefix = realBase.endsWith(path.sep) ? realBase : realBase + path.sep;
+  if (!realFile.startsWith(prefix) || !fs.statSync(realFile).isFile()) return null;
+  return realFile;
+}
+
+export function resolveStaticFile(base, urlPath) {
+  let rel;
+  try {
+    rel = decodeURIComponent(urlPath.split("?")[0]);
+  } catch {
+    return null;
+  }
+  return resolveStaticPath(base, rel);
+}
+
 export async function setupWebBuild() {
   if (process.env.CMBD_WEB_BUILD !== "web") return {};
   const http = await import("node:http");
-  const fs = await import("node:fs");
-  const path = await import("node:path");
   const { pathToFileURL } = await import("node:url");
   const base = path.resolve(process.env.CMBD_WEB_MODELS ?? ".");
   const server = http.createServer((req, res) => {
-    const f = path.join(base, decodeURIComponent(req.url.split("?")[0]));
-    if (!f.startsWith(base) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404).end(); return; }
+    const f = resolveStaticFile(base, req.url);
+    if (!f) { res.writeHead(404).end(); return; }
     res.writeHead(200, { "content-length": fs.statSync(f).size });
     fs.createReadStream(f).pipe(res);
   }).listen(0, "127.0.0.1");

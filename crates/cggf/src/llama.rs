@@ -101,11 +101,15 @@ fn parts(file: &Path) -> Vec<PathBuf> {
         let (head, total) = name.rsplit_once("-of-")?;
         let (head, first) = head.rsplit_once('-')?;
         let n: u32 = total.parse().ok()?;
-        (first == "00001" && total.len() == 5).then(|| {
-            (1..=n)
-                .map(|i| file.with_file_name(format!("{head}-{i:05}-of-{total}.gguf")))
-                .collect::<Vec<_>>()
-        })
+        (first == "00001"
+            && total.len() == 5
+            && total.bytes().all(|b| b.is_ascii_digit())
+            && n >= 1)
+            .then(|| {
+                (1..=n)
+                    .map(|i| file.with_file_name(format!("{head}-{i:05}-of-{total}.gguf")))
+                    .collect::<Vec<_>>()
+            })
     };
     split().unwrap_or_else(|| vec![file.to_path_buf()])
 }
@@ -680,5 +684,16 @@ mod tests {
             parts(Path::new("/m/x-v1.gguf")),
             [PathBuf::from("/m/x-v1.gguf")]
         );
+    }
+
+    #[test]
+    fn parts_ignores_zero_total_and_signed_counts() {
+        for name in [
+            "/m/model-00001-of-00000.gguf",
+            "/m/model-00001-of-+0002.gguf",
+        ] {
+            let p = Path::new(name);
+            assert_eq!(parts(p), [p.to_path_buf()], "{name}");
+        }
     }
 }

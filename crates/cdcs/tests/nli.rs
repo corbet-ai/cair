@@ -127,6 +127,61 @@ fn logits_of_another_shape_are_an_error() {
     assert!(e.to_string().contains("shape"), "{e}");
 }
 
+struct FixedLogits(Vec<f32>);
+
+impl Session for FixedLogits {
+    fn inputs(&self) -> Vec<TensorInfo> {
+        vec![]
+    }
+    fn outputs(&self) -> Vec<TensorInfo> {
+        vec![]
+    }
+    fn run(&self, inputs: &[(&str, &Tensor)], _: &[&str]) -> Result<Vec<(String, Tensor)>, String> {
+        let rows = inputs
+            .iter()
+            .find(|(n, _)| *n == "input_ids")
+            .unwrap()
+            .1
+            .shape[0];
+        let t = Tensor::f32(vec![rows, 2], self.0.clone()).unwrap();
+        Ok(vec![("logits".into(), t)])
+    }
+}
+
+#[test]
+fn non_finite_logits_are_an_error() {
+    for batch in [
+        vec![f32::NEG_INFINITY, 0.0, 0.0, 0.0],
+        vec![f32::INFINITY, 0.0, 0.0, 0.0],
+        vec![f32::NAN, 0.0, 0.0, 0.0],
+    ] {
+        let nli = Nli {
+            session: Box::new(FixedLogits(batch.clone())),
+            encoder: Box::new(Words),
+            head: Head {
+                entailment: 1,
+                labels: 2,
+            },
+            max_tokens: 100,
+            model: "fixed".into(),
+            backend: "test".into(),
+            device: "cpu".into(),
+        };
+        let e = nli.logits(&[vec![10], vec![11]]).unwrap_err();
+        assert!(
+            matches!(e, Error::Backend(ref msg) if msg.contains("finite")),
+            "{batch:?}: {e}"
+        );
+        let e = nli
+            .decide("A state.", &Question::yes_no("Done?"))
+            .unwrap_err();
+        assert!(
+            matches!(e, Error::Backend(ref msg) if msg.contains("finite")),
+            "{batch:?}: {e}"
+        );
+    }
+}
+
 #[test]
 fn it_passes_the_conformance_check() {
     let cases = [

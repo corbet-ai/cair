@@ -140,12 +140,12 @@ pub fn chunk(text: &str, counter: &dyn TokenCounter, cfg: &ChunkConfig) -> Vec<C
         overlap_from = None;
         if cfg.overlap_tokens > 0 && end < units.len() && !units[end].heading {
             let mut o = end;
-            while o > start_unit {
+            while o > first_new {
                 let cand = o - 1;
                 if units[cand].heading {
                     break;
                 }
-                let t = counter.count(&text[units[cand].range.start..units[end - 1].range.end]);
+                let t = counter.count(&text[units[cand].range.start..units[end].range.start]);
                 if t > cfg.overlap_tokens {
                     break;
                 }
@@ -174,11 +174,24 @@ fn units_of(text: &str, counter: &dyn TokenCounter, max: usize) -> (Vec<Unit>, V
                 .to_owned();
             headings.push(h);
             current = Some(headings.len() - 1);
-            units.push(Unit {
-                range,
-                heading: true,
-                under: current,
-            });
+            if counter.count(&text[range.clone()]) <= max {
+                units.push(Unit {
+                    range,
+                    heading: true,
+                    under: current,
+                });
+            } else {
+                for (k, s) in split_fitting(text, range, counter, max)
+                    .into_iter()
+                    .enumerate()
+                {
+                    units.push(Unit {
+                        range: s,
+                        heading: k == 0,
+                        under: current,
+                    });
+                }
+            }
             continue;
         }
         if counter.count(&text[range.clone()]) <= max {

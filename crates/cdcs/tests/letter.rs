@@ -146,6 +146,36 @@ fn a_score_above_zero_is_no_log_probability() {
     assert!(matches!(answer, Err(Error::Backend(_))), "{answer:?}");
 }
 
+struct FixedScores([f32; 2]);
+
+impl Session for FixedScores {
+    fn inputs(&self) -> Vec<TensorInfo> {
+        vec![]
+    }
+    fn outputs(&self) -> Vec<TensorInfo> {
+        vec![]
+    }
+    fn run(&self, _: &[(&str, &Tensor)], _: &[&str]) -> Result<Vec<(String, Tensor)>, String> {
+        let t = Tensor::f32(vec![1, 2], self.0.to_vec()).unwrap();
+        Ok(vec![("answer_logprobs".into(), t)])
+    }
+}
+
+#[test]
+fn non_finite_scores_are_an_error() {
+    for scores in [
+        [f32::NEG_INFINITY, -1.0],
+        [f32::INFINITY, -1.0],
+        [f32::NAN, -1.0],
+    ] {
+        let model = letter_model(Format::TDecision, Box::new(FixedScores(scores)));
+        let e = model.logprobs(vec![1000], &model.letters[..2]).unwrap_err();
+        assert!(matches!(e, Error::Backend(_)), "{scores:?}: {e}");
+        let e = model.decide("s", &Question::yes_no("q?")).unwrap_err();
+        assert!(matches!(e, Error::Backend(_)), "{scores:?}: {e}");
+    }
+}
+
 #[test]
 fn what_nemotron_drops_does_not_count_as_text() {
     let model = letter_model(Format::Nemotron, Box::new(FirstIsBest));

@@ -225,3 +225,55 @@ fn binary_version_still_prints() {
         concat!("cair ", env!("CARGO_PKG_VERSION"))
     );
 }
+
+#[test]
+fn rejects_non_kebab_id_and_tsv_control_chars() {
+    for bad_id in [
+        "Bad ID",
+        "bad_id",
+        "-bad",
+        "bad-",
+        "bad--id",
+        "id\twith\nnewline",
+    ] {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let escaped = bad_id.replace('\t', r"\t").replace('\n', r"\n");
+        write_file(
+            dir.path(),
+            "one.toml",
+            &runtime_toml(&escaped, "http://127.0.0.1:8080"),
+        );
+        assert!(
+            load_catalog(dir.path()).is_err(),
+            "id {bad_id:?} must be rejected"
+        );
+    }
+
+    for bad_backend in [r"llama\tcpp", r"llama\ncpp"] {
+        let dir = tempfile::tempdir().expect("tempdir");
+        write_file(
+            dir.path(),
+            "one.toml",
+            &format!(
+                "[[runtime]]\nid = \"one\"\ntitle = \"One\"\nbackend = \"{bad_backend}\"\nzone = \"private\"\nendpoint = \"http://127.0.0.1:8080\"\n"
+            ),
+        );
+        assert!(
+            load_catalog(dir.path()).is_err(),
+            "backend {bad_backend:?} must be rejected"
+        );
+    }
+
+    for bad_endpoint in [
+        r"/tmp/a\tb.sock",
+        r"/tmp/a\nb.sock",
+        r"http://127.0.0.1:8080\n",
+    ] {
+        let dir = tempfile::tempdir().expect("tempdir");
+        write_file(dir.path(), "one.toml", &runtime_toml("one", bad_endpoint));
+        assert!(
+            load_catalog(dir.path()).is_err(),
+            "endpoint {bad_endpoint:?} must be rejected"
+        );
+    }
+}

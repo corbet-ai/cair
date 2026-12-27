@@ -15,7 +15,7 @@ export const DEFAULT_MODEL_REPO = "onnx-community/embeddinggemma-2-ONNX";
 
 /**
  * @param {object} [o]
- * @param {"q4"|"q4f16"|"q8"|"fp16"|"fp32"} [o.dtype] model build; default q4f16 on WebGPU, q4 on WASM/CPU
+ * @param {"q4"|"q4f16"|"q8"|"fp16"|"fp32"} [o.dtype] model build; default q4f16 on WebGPU, fp16 on WASM, q4 on CPU
  * @param {"webgpu"|"wasm"|"cpu"|"auto"|"default"} [o.device] "default" leaves the choice to the runtime default "auto": webgpu when navigator.gpu exists, else wasm in a
  *        browser and cpu (native onnxruntime) in Node
  * @param {string} [o.model] Hugging Face repo id (or a directory name below `localModelPath`)
@@ -30,7 +30,7 @@ export async function createEmbedder(o = {}) {
   if (device === "auto") {
     device = typeof navigator !== "undefined" && navigator.gpu ? "webgpu" : inBrowser ? "wasm" : "cpu";
   }
-  const dtype = o.dtype ?? (device === "webgpu" ? "q4f16" : "q4");
+  const dtype = o.dtype ?? (device === "webgpu" ? "q4f16" : device === "wasm" ? "fp16" : "q4");
   const model = o.model ?? DEFAULT_MODEL_REPO;
   if (o.localModelPath) {
     env.localModelPath = o.localModelPath;
@@ -59,6 +59,15 @@ export async function createEmbedder(o = {}) {
       const { prompt = "none", dims, format = "f32", batchSize = 8, maxTokens = preset.maxTokens } = opt;
       if (dims !== undefined && !preset.matryoshka.includes(dims)) {
         throw new Error(`unsupported: ${preset.id} offers widths ${preset.matryoshka}, not ${dims}`);
+      }
+      if (format !== "f32" && format !== "f16" && format !== "int8") {
+        throw new Error(`unsupported: unknown format ${JSON.stringify(format)}`);
+      }
+      if (!Number.isInteger(batchSize) || batchSize < 1) {
+        throw new Error(`unsupported: batchSize must be a positive integer, got ${batchSize}`);
+      }
+      if (!Number.isInteger(maxTokens) || maxTokens < 1 || maxTokens > preset.maxTokens) {
+        throw new Error(`unsupported: ${preset.id} context window is 1..=${preset.maxTokens} tokens, not ${maxTokens}`);
       }
       const rendered = texts.map((t) => applyPrompt(prompt, t));
       const order = rendered.map((_, i) => i).sort((a, b) => rendered[a].length - rendered[b].length);

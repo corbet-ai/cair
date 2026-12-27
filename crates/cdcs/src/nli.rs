@@ -89,6 +89,9 @@ impl Nli {
                 self.head.labels
             )));
         }
+        if values.iter().any(|v| !v.is_finite()) {
+            return Err(fail("the logits are not finite".into()));
+        }
         Ok(values
             .chunks(self.head.labels)
             .map(<[f32]>::to_vec)

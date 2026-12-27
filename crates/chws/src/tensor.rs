@@ -85,15 +85,24 @@ pub struct ShapeError {
     pub len: usize,
 }
 
+fn checked_elements(shape: &[usize]) -> Option<usize> {
+    shape.iter().try_fold(1usize, |acc, &d| acc.checked_mul(d))
+}
+
 impl fmt::Display for ShapeError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            f,
-            "shape {:?} needs {} values, got {}",
-            self.shape,
-            self.shape.iter().product::<usize>(),
-            self.len
-        )
+        match checked_elements(&self.shape) {
+            Some(want) => write!(
+                f,
+                "shape {:?} needs {} values, got {}",
+                self.shape, want, self.len
+            ),
+            None => write!(
+                f,
+                "shape {:?} overflows usize, got {} values",
+                self.shape, self.len
+            ),
+        }
     }
 }
 
@@ -102,8 +111,7 @@ impl std::error::Error for ShapeError {}
 impl Tensor {
     /// A tensor of `shape` over `data`; the shape must account for every value.
     pub fn new(shape: Vec<usize>, data: Data) -> Result<Tensor, ShapeError> {
-        let want: usize = shape.iter().product();
-        if want != data.len() {
+        if checked_elements(&shape) != Some(data.len()) {
             return Err(ShapeError {
                 shape,
                 len: data.len(),
@@ -175,5 +183,14 @@ mod tests {
         assert_eq!(t.dtype(), DType::I64);
         assert_eq!(t.as_i64(), Some(&[1, 2][..]));
         assert_eq!(t.as_f32(), None);
+    }
+
+    #[test]
+    fn overflowing_shape_is_an_error_not_a_panic() {
+        let big = 1usize << (usize::BITS / 2);
+        let e = Tensor::new(vec![big, big], Data::F32(vec![])).unwrap_err();
+        let msg = e.to_string();
+        assert!(msg.contains("overflow"), "{msg}");
+        assert!(Tensor::new(vec![usize::MAX, 2], Data::F32(vec![])).is_err());
     }
 }

@@ -114,6 +114,19 @@ fn model(name: &str) -> Result<(&'static str, &'static Pack, Open), String> {
     Err(format!("no model {name:?} with these features"))
 }
 
+fn load_reference(path: &str) -> Result<HashMap<String, Value>, String> {
+    lines(path)?
+        .into_iter()
+        .map(|v| {
+            let id = text(&v, "id")?.to_string();
+            if !v["probs"].is_object() {
+                return Err(format!("{path}: no \"probs\" object in {v}"));
+            }
+            Ok((id, v["probs"].clone()))
+        })
+        .collect()
+}
+
 fn main() -> Result<(), String> {
     let (mut models, mut reference, mut files) = (None, None, Vec::new());
     let (mut fetch, mut name, mut threads) = (false, "fp32".to_string(), 4);
@@ -144,10 +157,7 @@ fn main() -> Result<(), String> {
 
     let reference: HashMap<String, Value> = match reference {
         None => HashMap::new(),
-        Some(p) => lines(&p)?
-            .into_iter()
-            .map(|v| Ok((text(&v, "id")?.to_string(), v["probs"].clone())))
-            .collect::<Result<_, String>>()?,
+        Some(p) => load_reference(&p)?,
     };
     let mut written = String::new();
     for file in files {
@@ -195,7 +205,7 @@ fn main() -> Result<(), String> {
                         .map(|((o, _), p)| (p - f64::from(o == answer)).powi(2))
                         .sum::<f64>();
                     conf.push((p[top], right));
-                    if let Some(r) = reference.get(text(c, "id")?).filter(|r| r.is_object()) {
+                    if let Some(r) = reference.get(text(c, "id")?) {
                         let r: Vec<f64> = keys
                             .iter()
                             .map(|(o, _)| r[o].as_f64().ok_or("a reference option is missing"))
@@ -260,4 +270,37 @@ fn main() -> Result<(), String> {
 /// The first of the largest.
 fn top(p: &[f64]) -> usize {
     (1..p.len()).fold(0, |best, i| if p[i] > p[best] { i } else { best })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn load_line(n: usize, line: &str) -> Result<HashMap<String, Value>, String> {
+        let path = std::env::temp_dir().join(format!(
+            "cdcs-reproduce-ref-{}-{n}.jsonl",
+            std::process::id()
+        ));
+        std::fs::write(&path, line).unwrap();
+        let result = load_reference(path.to_str().unwrap());
+        let _ = std::fs::remove_file(&path);
+        result
+    }
+
+    #[test]
+    fn reference_without_probs_object_is_rejected() {
+        for (n, line) in [
+            r#"{"id":"a","probabilities":[{"option":"yes","probability":0.9}]}"#,
+            r#"{"id":"b","probs":null}"#,
+            r#"{"id":"c","probs":[0.5,0.5]}"#,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let e = load_line(n, line).unwrap_err();
+            assert!(e.contains("probs"), "{line}: {e}");
+        }
+        let ok = load_line(3, r#"{"id":"ok","probs":{"yes":0.9,"no":0.1}}"#).unwrap();
+        assert_eq!(ok["ok"]["yes"], 0.9);
+    }
 }

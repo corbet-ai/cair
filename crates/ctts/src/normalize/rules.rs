@@ -751,6 +751,16 @@ impl<'a> Engine<'a> {
 
     // ------------------------------------------------------------- numbers
 
+    fn currency_hit(&self, i: usize, cur: Cur, rest: &str) -> Hit {
+        if let Some((text, extra, dot)) = self.amount_at(i, cur, rest) {
+            return Hit::with(text, 1 + extra, dot);
+        }
+        // $5-10 and the like: the amounts, then the plural currency.
+        let h = self.body(i, rest);
+        let text = format!("{} {}", h.text, cur.major(self.lang, false));
+        Hit::with(text, h.used, h.dot)
+    }
+
     fn numeric(&self, i: usize) -> Option<Hit> {
         let c = &self.ch[i];
         let core = c.core.as_str();
@@ -769,7 +779,31 @@ impl<'a> Engine<'a> {
             return Some(hit);
         }
         let (prefix, rest) = split_prefix(core);
+        let prefix_word = |p: &str| -> Option<&str> {
+            Some(match p {
+                "+" => "plus",
+                "-" => "minus",
+                "~" | "≈" => self.pick("about", "etwa"),
+                "±" => self.pick("plus or minus", "plus minus"),
+                "<" => self.pick("less than", "kleiner als"),
+                ">" => self.pick("greater than", "größer als"),
+                "<=" | "≤" => self.pick("less than or equal to", "kleiner oder gleich"),
+                ">=" | "≥" => self.pick("greater than or equal to", "größer oder gleich"),
+                "#" => self.pick("number", "Nummer"),
+                _ => return None,
+            })
+        };
         if !starts_digit(rest) {
+            if prefix != "#"
+                && let Some(word) = prefix_word(prefix)
+                && let (cur_sym, after_cur) = split_prefix(rest)
+                && let Some(cur) = tables::currency_symbol(cur_sym)
+                && starts_digit(after_cur)
+            {
+                let mut h = self.currency_hit(i, cur, after_cur);
+                h.text = format!("{word} {}", h.text);
+                return Some(h);
+            }
             return None;
         }
         if prefix.is_empty() {
@@ -781,26 +815,9 @@ impl<'a> Engine<'a> {
             return Some(h);
         }
         if let Some(cur) = tables::currency_symbol(prefix) {
-            if let Some((text, extra, dot)) = self.amount_at(i, cur, rest) {
-                return Some(Hit::with(text, 1 + extra, dot));
-            }
-            // $5-10 and the like: the amounts, then the plural currency.
-            let h = self.body(i, rest);
-            let text = format!("{} {}", h.text, cur.major(self.lang, false));
-            return Some(Hit::with(text, h.used, h.dot));
+            return Some(self.currency_hit(i, cur, rest));
         }
-        let word = match prefix {
-            "+" => "plus",
-            "-" => "minus",
-            "~" | "≈" => self.pick("about", "etwa"),
-            "±" => self.pick("plus or minus", "plus minus"),
-            "<" => self.pick("less than", "kleiner als"),
-            ">" => self.pick("greater than", "größer als"),
-            "<=" | "≤" => self.pick("less than or equal to", "kleiner oder gleich"),
-            ">=" | "≥" => self.pick("greater than or equal to", "größer oder gleich"),
-            "#" => self.pick("number", "Nummer"),
-            _ => "",
-        };
+        let word = prefix_word(prefix).unwrap_or("");
         let mut h = self.body(i, rest);
         h.text = format!("{word} {}", h.text);
         Some(h)
@@ -1475,11 +1492,14 @@ impl<'a> Engine<'a> {
         let (np2, suf2) = split_num(after);
         let to = self.pick("to", "bis");
         let (Some(n1), Some(n2)) = (self.parse(np1), self.parse(np2)) else {
-            let t = format!(
-                "{} {to} {}",
-                self.number_fallback(np1),
-                self.number_fallback(np2)
-            );
+            let mut b = self.number_fallback(np2);
+            if !suf2.is_empty() {
+                let rest = self.generic(suf2);
+                if !rest.is_empty() {
+                    b = format!("{b} {rest}");
+                }
+            }
+            let t = format!("{} {to} {b}", self.number_fallback(np1));
             return Hit::new(t, 1);
         };
         let year_like = |s: &str| s.len() == 4 && matches!(s.parse::<u32>(), Ok(1100..=2099));
@@ -1497,13 +1517,25 @@ impl<'a> Engine<'a> {
         };
         let mut used = 1;
         let mut dot = false;
-        if !years {
+        if years {
+            if !suf2.is_empty() {
+                let rest = self.generic(suf2);
+                if !rest.is_empty() {
+                    b = format!("{b} {rest}");
+                }
+            }
+        } else {
             let attached = if suf2.is_empty() { None } else { Some(suf2) };
             let info = self.tail(i, attached, &n2);
             if attached.is_some() && info.is_none() {
-                b = format!("{b} {}", self.generic(suf2));
+                let rest = self.generic(suf2);
+                if !rest.is_empty() {
+                    b = format!("{b} {rest}");
+                }
             }
             if let Some(info) = info {
+                let mut info_used = info.extra;
+                let mut info_dot = info.dot;
                 let singular = n2.is_one();
                 let tail = match info.kind {
                     Tail::Percent => Some(self.pick("percent", "Prozent").to_string()),
@@ -1516,12 +1548,40 @@ impl<'a> Engine<'a> {
                         Some(if singular { sing } else { plur })
                     }
                     Tail::Cur(cur) => Some(cur.major(self.lang, singular).to_string()),
+                    Tail::Scale(sc) => {
+                        let one = if sc == Scale::Thousand {
+                            One::Ein
+                        } else {
+                            One::Eine
+                        };
+                        if self.lang == Language::De && singular {
+                            b = self.render(&n2, one);
+                        }
+                        let mut t = sc.name(self.lang, singular).to_string();
+                        let after_trail_empty = if info.extra == 1 {
+                            self.ch[i + 1].trail.is_empty() || info.dot
+                        } else {
+                            self.ch[i].trail.is_empty()
+                        };
+                        if after_trail_empty
+                            && let Some(nx) = self.ch.get(i + 1 + info.extra)
+                            && nx.lead.is_empty()
+                            && let Some(cur) = self.currency_designator(nx)
+                        {
+                            t.push(' ');
+                            t.push_str(cur.major(self.lang, false));
+                            info_used += 1;
+                            info_dot = nx.core == "Fr" && nx.trail.starts_with('.');
+                        }
+                        Some(t)
+                    }
+                    Tail::Meridiem(m) => Some(m.to_string()),
                     _ => None,
                 };
                 if let Some(t) = tail {
                     b = format!("{b} {t}");
-                    used += info.extra;
-                    dot = info.dot;
+                    used += info_used;
+                    dot = info_dot;
                 }
             }
         }

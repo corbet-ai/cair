@@ -113,7 +113,8 @@ impl CloudflareEmbedder {
             .headers()
             .get("cf-ai-neurons")
             .and_then(|v| v.to_str().ok())
-            .and_then(|s| s.trim().parse::<f64>().ok());
+            .and_then(|s| s.trim().parse::<f64>().ok())
+            .filter(|n| n.is_finite() && *n >= 0.0);
         let body: Value = resp
             .body_mut()
             .read_json()
@@ -171,10 +172,13 @@ impl Embedder for CloudflareEmbedder {
                 "Workers AI truncates server-side; a custom max_tokens cannot be applied".into(),
             ));
         }
+        if let Some(d) = options.dims {
+            self.preset.check_dims(d)?;
+        }
         let rendered: Vec<String> = texts.iter().map(|t| options.prompt.apply(t)).collect();
         let mut vectors = Vec::with_capacity(rendered.len());
         let mut total = 0.0;
-        let mut metered = false;
+        let mut metered = !rendered.is_empty();
         for batch in rendered.chunks(self.max_batch) {
             let chars: usize = batch.iter().map(|t| t.chars().count()).sum();
             let estimate = Cost {
@@ -187,10 +191,12 @@ impl Embedder for CloudflareEmbedder {
                         Some(n) => {
                             self.meter.commit(estimate, Cost { neurons: n });
                             total += n;
-                            metered = true;
                         }
-                        // No header: the estimate is all we know.
-                        None => self.meter.commit(estimate, estimate),
+                        // No valid header: commit the estimate, report total cost as unknown.
+                        None => {
+                            self.meter.commit(estimate, estimate);
+                            metered = false;
+                        }
                     }
                     for r in raw {
                         vectors.push(finish(

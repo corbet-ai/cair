@@ -113,13 +113,17 @@ fn too_long_or_too_many_never_reaches_the_model() {
         .decide(&"word ".repeat(60), &Question::yes_no("Done?"))
         .unwrap_err();
     assert!(matches!(e, Error::StateTooLong { limit: 50, .. }), "{e}");
-    let many = (0..27).map(|i| Choice::new(format!("n{i}"), "x")).collect();
-    let e = model(1000)
-        .0
+    assert!(seen.lock().unwrap().is_empty());
+    let many = (0..27)
+        .map(|i| Choice::new(format!("n{i}"), format!("x{i}")))
+        .collect();
+    let (m2, seen2) = model(1000);
+    let e = m2
         .decide("A state.", &Question::one_of("Which?", many))
         .unwrap_err();
     assert!(matches!(e, Error::InvalidQuestion(_)), "{e}");
-    assert!(seen.lock().unwrap().is_empty());
+    assert!(e.to_string().contains("26"), "{e}");
+    assert!(seen2.lock().unwrap().is_empty());
 }
 
 #[test]

@@ -54,7 +54,17 @@ fn main() {
                 .zip(&want.vectors)
                 .map(|(g, w)| g.cosine(w).unwrap())
                 .collect();
-            let min = cos.iter().cloned().fold(f32::INFINITY, f32::min);
+            let min = if cos.is_empty() {
+                f32::NAN
+            } else {
+                cos.iter().copied().fold(f32::INFINITY, |a, b| {
+                    if a.is_nan() || b.is_nan() {
+                        f32::NAN
+                    } else {
+                        a.min(b)
+                    }
+                })
+            };
             let mean = cos.iter().sum::<f32>() / cos.len() as f32;
             println!(
                 "{variant} on {}: cosine to baseline min {min:.6} mean {mean:.6} over {}",

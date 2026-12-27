@@ -922,3 +922,32 @@ fn idem_scratch() {
     }
     println!("non-idempotent: {bad}");
 }
+
+#[test]
+fn range_keeps_scale_meridiem_and_trailing_suffixes() {
+    assert_eq!(en("$5-10M"), "five to ten million dollars");
+    assert_eq!(en("3-5pm"), "three to five P M");
+    assert_eq!(en("3-5 pm"), "three to five P M");
+    assert_eq!(
+        en("2020-2024-final"),
+        "twenty twenty to twenty twenty-four final"
+    );
+    assert_eq!(
+        en("1.2.3-4.5.6-beta"),
+        "one point two point three to four point five point six beta"
+    );
+    assert_eq!(de("5-10 Mio. €"), "fünf bis zehn Millionen Euro");
+}
+
+#[test]
+fn signed_and_compared_prefixed_currencies() {
+    assert_eq!(en("-$5"), "minus five dollars");
+    assert_eq!(en("-$4.2M"), "minus four point two million dollars");
+    assert_eq!(de("-€10"), "minus zehn Euro");
+    assert_eq!(en("+$1.50"), "plus one dollar fifty cents");
+    assert_eq!(
+        en("<$100 and ~$50"),
+        "less than one hundred dollars and about fifty dollars"
+    );
+    assert_eq!(en("-$5-10M"), "minus five to ten million dollars");
+}

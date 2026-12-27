@@ -55,7 +55,7 @@ impl Bar {
             ("overlap_min", a.overlap_min, self.overlap_min),
         ];
         for (name, got, want) in rows {
-            if got < want {
+            if !got.is_finite() || got < want {
                 return Err(format!("{name} {got:.5} below the bar {want} ({a:?})"));
             }
         }
@@ -224,11 +224,93 @@ pub fn agreement(a: &[Vector], b: &[Vector], k: usize) -> Agreement {
         .map(|(x, y)| x.iter().filter(|j| y.contains(j)).count() as f64 / k as f64)
         .collect();
     let mean = |v: &[f64]| v.iter().sum::<f64>() / v.len() as f64;
-    let min = |v: &[f64]| v.iter().cloned().fold(f64::INFINITY, f64::min);
+    let min = |v: &[f64]| {
+        if v.is_empty() {
+            f64::NAN
+        } else {
+            v.iter().copied().fold(f64::INFINITY, |a, b| {
+                if a.is_nan() || b.is_nan() {
+                    f64::NAN
+                } else {
+                    a.min(b)
+                }
+            })
+        }
+    };
     Agreement {
         cos_mean: mean(&cos),
         cos_min: min(&cos),
         overlap_mean: mean(&ov),
         overlap_min: min(&ov),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use cmbd::{Format, Provenance};
+
+    fn vec_with(vals: Vec<f32>) -> Vector {
+        Vector::new_f32(
+            Provenance {
+                model: "google/embeddinggemma-2".into(),
+                backend: "test".into(),
+                backend_model: None,
+                prompt: "none".into(),
+                truncation: 8192,
+                dims: vals.len() as u32,
+                format: Format::F32,
+            },
+            vals,
+        )
+    }
+
+    #[test]
+    fn bar_check_rejects_nan_and_infinity() {
+        let b = bar(Variant::Q4, Reference::Fp32);
+        let ok = Agreement {
+            cos_mean: 0.99,
+            cos_min: 0.99,
+            overlap_mean: 0.95,
+            overlap_min: 0.9,
+        };
+        assert!(b.check(&ok).is_ok());
+        assert!(
+            b.check(&Agreement {
+                cos_mean: f64::NAN,
+                ..ok
+            })
+            .is_err()
+        );
+        assert!(
+            b.check(&Agreement {
+                cos_min: f64::NAN,
+                ..ok
+            })
+            .is_err()
+        );
+        assert!(
+            b.check(&Agreement {
+                cos_min: f64::INFINITY,
+                ..ok
+            })
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn agreement_propagates_nan_in_cos_min() {
+        let b = bar(Variant::Q4, Reference::Fp32);
+        let want = vec![vec_with(vec![1.0; 768]), vec_with(vec![1.0; 768])];
+
+        let partial = vec![vec_with(vec![f32::NAN; 768]), vec_with(vec![1.0; 768])];
+        let ag_partial = agreement(&partial, &want, 1);
+        assert!(ag_partial.cos_min.is_nan(), "{ag_partial:?}");
+        assert!(b.check(&ag_partial).is_err(), "{ag_partial:?}");
+
+        let all_nan = vec![vec_with(vec![f32::NAN; 768]), vec_with(vec![f32::NAN; 768])];
+        let ag_all = agreement(&all_nan, &want, 1);
+        assert!(ag_all.cos_min.is_nan(), "{ag_all:?}");
+        assert!(b.check(&ag_all).is_err(), "{ag_all:?}");
     }
 }

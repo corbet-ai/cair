@@ -404,7 +404,13 @@ fn main() {
             println!(
                 "  overlap mean {:.3} min {:.1}",
                 ov.iter().sum::<f64>() / ov.len() as f64,
-                ov.iter().cloned().fold(1.0, f64::min)
+                ov.iter().copied().fold(1.0f64, |a, b| {
+                    if a.is_nan() || b.is_nan() {
+                        f64::NAN
+                    } else {
+                        a.min(b)
+                    }
+                })
             );
             println!("cross-backend agreement against {base}, per scheme (documents; queries):");
             for (b, s, d, q) in results.iter().filter(|r| r.0 != base) {
@@ -497,7 +503,13 @@ fn main() {
                     "  fp32 {:19} vs Workers AI: cos mean {:.5} min {:.5}",
                     p.id(),
                     c.iter().sum::<f64>() / 50.0,
-                    c.iter().cloned().fold(1.0, f64::min)
+                    c.iter().copied().fold(1.0f64, |a, b| {
+                        if a.is_nan() || b.is_nan() {
+                            f64::NAN
+                        } else {
+                            a.min(b)
+                        }
+                    })
                 );
             }
         }
