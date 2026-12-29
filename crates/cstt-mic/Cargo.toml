@@ -10,4 +10,4 @@ publish.workspace = true
 
 [dependencies]
 cstt.workspace = true
-cpal = "0.16"
+cpal = "0.18"
