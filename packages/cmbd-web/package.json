@@ -10,5 +10,5 @@
   "files": ["src"],
   "repository": "https://git.corbet.ch/corbet-ai/cair.git",
   "scripts": { "test": "node --test test/" },
-  "dependencies": { "@huggingface/transformers": "4.3.2" }
+  "dependencies": { "@huggingface/transformers": "4.4.0" }
 }
