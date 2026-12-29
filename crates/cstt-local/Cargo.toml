@@ -35,4 +35,4 @@ cnnx.workspace = true
 cstt.workspace = true
 rustfft = "6"
 serde_json.workspace = true
-tokenizers = { version = "0.22", default-features = false, features = ["fancy-regex"] }
+tokenizers = { version = "0.23", default-features = false, features = ["fancy-regex"] }
