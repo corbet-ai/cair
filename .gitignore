@@ -2,6 +2,7 @@
 /target-gpu
 /target-norm
 /models/
+/data/
 /out/
 *.swp
 dependency-metadata.json

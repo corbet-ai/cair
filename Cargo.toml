@@ -16,8 +16,9 @@ path = "src/bin/cair.rs"
 members = ["crates/*"]
 # What a plain `cargo build|test|clippy` covers: the packages that need no
 # native code beyond the TLS of `cair` and no download at build time. The others
-# fetch ONNX Runtime (`cnnx`, `cmbd-local`, `cmbd-conformance`, `ctts-local`,
-# `ctts-lab`) or compile espeak-ng (`ctts-lab`); name them with `-p`.
+# fetch ONNX Runtime (`cnnx`, `cmbd-local`, `cmbd-conformance`, `cstt-local`,
+# `cstt-eval`, `ctts-local`, `ctts-lab`), need the ALSA headers (`cstt-mic`,
+# `cstt-eval`) or compile espeak-ng (`ctts-lab`); name them with `-p`.
 default-members = [
   ".",
   "crates/cdcs",
@@ -27,11 +28,12 @@ default-members = [
   "crates/cmbd-cloudflare",
   "crates/cmbd-tokens",
   "crates/cmlx",
+  "crates/cstt",
   "crates/ctts",
 ]
 resolver = "3"
 
-# Of the packages that came from chws, cmbd and ctts.
+# Of the packages that came from chws, cmbd, cstt and ctts.
 [workspace.package]
 version = "0.0.0"
 edition = "2024"
@@ -45,6 +47,8 @@ cggf = { path = "crates/cggf", version = "0.0.0" }
 chws = { path = "crates/chws", version = "0.0.0" }
 cmbd = { path = "crates/cmbd", version = "0.0.0" }
 cnnx = { path = "crates/cnnx", version = "0.0.0", default-features = false }
+cstt = { path = "crates/cstt", version = "0.0.0" }
+cstt-local = { path = "crates/cstt-local", version = "0.0.0" }
 ctts = { path = "crates/ctts", version = "0.0.0" }
 half = "2"
 serde = { version = "1", features = ["derive"] }

@@ -1,0 +1,23 @@
+[package]
+name = "cstt-eval"
+description = "Measurement tool: word error rate, command detection and the listening page"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+cstt.workspace = true
+cstt-local.workspace = true
+cstt-mic = { path = "../cstt-mic" }
+
+serde_json.workspace = true
+serde.workspace = true
+
+[features]
+# Forward the accelerator features of cstt-local for measurements.
+webgpu = ["cstt-local/webgpu"]
+cuda = ["cstt-local/cuda"]
+openvino = ["cstt-local/openvino"]

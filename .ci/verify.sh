@@ -8,6 +8,7 @@ export CARGO_TERM_COLOR="${CARGO_TERM_COLOR:-always}"
 # Model files are fetched once per runner, checked against their checksums, and reused.
 export CHWS_MODELS="${CHWS_MODELS:-${XDG_CACHE_HOME:-$HOME/.cache}/chws}"
 export CMBD_MODEL_CACHE="${CMBD_MODEL_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/cmbd}"
+export CSTT_CACHE="${CSTT_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/cstt}"
 export CTTS_MODEL_CACHE="${CTTS_MODEL_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/ctts}"
 
 # bindgen runs libclang, which does not get the C library headers that the gcc
@@ -44,8 +45,14 @@ cargo fmt --all --check
 cargo metadata --locked --format-version 1 > dependency-metadata.json
 # cmbd-conformance stands apart: its default features bring the WebGPU build of
 # ONNX Runtime, which a workspace-wide build would give to every other package.
-cargo clippy --locked --workspace --exclude cmbd-conformance --all-targets -- -D warnings
-cargo test --locked --workspace --exclude cmbd-conformance
+# The microphone of cstt needs the ALSA headers, which the check shell does not have.
+sound=()
+if ! pkg-config --exists alsa; then
+  echo "the ALSA headers are not on this runner: cstt-mic and cstt-eval skipped"
+  sound=(--exclude cstt-mic --exclude cstt-eval)
+fi
+cargo clippy --locked --workspace --exclude cmbd-conformance "${sound[@]}" --all-targets -- -D warnings
+cargo test --locked --workspace --exclude cmbd-conformance "${sound[@]}"
 cargo clippy --locked -p cmbd-conformance --all-targets -- -D warnings
 cargo test --locked -p cmbd-conformance
 # The browser package's vector arithmetic must match the Rust bytes.

@@ -22,6 +22,8 @@
 `chws` and `cnnx` (packages of this repository, `LGPL-3.0-only WITH LGPL-3.0-linking-exception`) bring the model store and the ONNX back end. The ONNX Runtime binaries come in through the `ort` crate (MIT or Apache-2.0)
 and Microsoft's ONNX Runtime (MIT); the WebGPU feature adds Dawn (BSD-3-Clause).
 
+The models of `cstt-local` (Moonshine, Whisper, Silero), their sources and licence identifiers: [docs/cstt/README.md](docs/cstt/README.md).
+
 ## Only in `ctts-lab` (not shipped), for the comparison
 
 Piper voices (MIT repository; per-voice data licences in their model cards),

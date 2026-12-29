@@ -18,8 +18,8 @@ streaming.
 ## Packages
 
 The libraries that run a model on the user's own machine are packages of this
-repository. Their names are their own. `chws` is the base; `cmbd`, `ctts` and
-`cdcs` stand on it.
+repository. Their names are their own. `chws` is the base; `cmbd`, `cstt`,
+`ctts` and `cdcs` stand on it.
 
 | Package | What | `cargo build` without `-p` |
 |---|---|---|
@@ -34,6 +34,10 @@ repository. Their names are their own. `chws` is the base; `cmbd`, `ctts` and
 | `cmbd-tokens` | the tokenizer of the embedding model, to count tokens | yes |
 | `cmbd-local` | `cmbd` on the user's own machine, on ONNX Runtime | no: fetches ONNX Runtime |
 | `cmbd-conformance` | the suite every `cmbd` back end passes; its tests run the real model | no: fetches ONNX Runtime (WebGPU build) |
+| [`cstt`](docs/cstt/README.md) | speech to text: interface, voice activity, spoken commands, resampling | yes |
+| `cstt-local` | `cstt` models (Moonshine, Whisper, Silero) on ONNX Runtime | no: fetches ONNX Runtime |
+| `cstt-mic` | the default microphone for `cstt` | no: needs the ALSA headers on Linux |
+| `cstt-eval` | measurement tool, not shipped | no: ONNX Runtime and the ALSA headers |
 | [`ctts`](docs/ctts/README.md) | text to speech: interface, English and German text normalisation, streaming, WAV | yes |
 | `ctts-local` | `ctts` voices on ONNX Runtime | no: fetches ONNX Runtime |
 | `ctts-lab` | measurement and listening page, not shipped | no: ONNX Runtime, compiles espeak-ng (GPL-3.0) |
