@@ -6,8 +6,9 @@
 |---|---|---|
 | `cair-v<version>-x86_64-unknown-linux-musl` | `cair` | any x86-64 |
 | `cdcs-v<version>-x86_64-unknown-linux-musl` | `cdcs` with feature `gguf`: llama.cpp, processor only | x86-64-v3; an older one is refused with a line and exit code 2 |
+| `cstt-v<version>-x86_64-unknown-linux-gnu` | `cstt` with features `download` and `vulkan`: transcribe.cpp, graphics card or processor | the same |
 
-Both are static (musl): no shared libraries, no glibc version to meet. In
+`cair` and `cdcs` are static (musl): no shared libraries, no glibc version to meet. In
 `cdcs`, llama.cpp and ggml are compiled for x86-64-v3, not for the processor of
 the build machine (`GGML_NATIVE=OFF`); the Rust code is plain x86-64, so it can
 check before llama.cpp runs. llama.cpp cannot choose faster code at run time
@@ -24,6 +25,22 @@ against 34 %). An empty state is refused as `empty-state` with exit code 1.
 That is a check that the file works, not a measurement: speed and thread use of
 the static musl build are not measured, and the figures in
 `crates/cdcs/README.md` come from other builds.
+
+`cstt` cannot be static: the driver of a graphics card is a library of the system
+that is loaded into the program. It takes from the system, and the release script
+fails on any other:
+
+| Library | Version | Where it is |
+|---|---|---|
+| glibc (`libc.so.6`, `libm.so.6`, the loader `/lib64/ld-linux-x86-64.so.2`) | 2.39 | Ubuntu 24.04, Debian 13, Fedora 40 and later |
+| `libstdc++.so.6`, `libgcc_s.so.1` | GCC 12 (`GLIBCXX_3.4.30`) | the same |
+| `libvulkan.so.1` | any 1.x | package `libvulkan1` or `vulkan-loader`; needed to start, with or without a card |
+
+It is not patched for NixOS, which has no such loader: there it needs `nix-ld` or
+`patchelf`. Tried with a model, on Arch Linux with a Radeon RX 6800: the
+recording of `crates/cstt-gguf/README.md` in 16 seconds (34 while the machine was
+busy), with the same words as
+from a build made on that machine.
 
 ## Released for Windows x86-64 (from cdcs 0.3.0)
 

@@ -346,6 +346,30 @@ pub fn scan(p: Platform) -> Hardware {
     scan_in(Path::new("/"), p)
 }
 
+/// What this processor lacks of x86-64-v3 (AVX2 and its companions), the level
+/// for which our released programs compile their engines. Ask before any of
+/// that code runs: an instruction the processor does not know ends a program
+/// without a word. Empty where nothing is missing, and on other processors.
+pub fn lacks_x86_64_v3() -> Vec<&'static str> {
+    #[cfg(target_arch = "x86_64")]
+    let asked = [
+        ("sse4.2", std::arch::is_x86_feature_detected!("sse4.2")),
+        ("popcnt", std::arch::is_x86_feature_detected!("popcnt")),
+        ("avx", std::arch::is_x86_feature_detected!("avx")),
+        ("avx2", std::arch::is_x86_feature_detected!("avx2")),
+        ("bmi1", std::arch::is_x86_feature_detected!("bmi1")),
+        ("bmi2", std::arch::is_x86_feature_detected!("bmi2")),
+        ("lzcnt", std::arch::is_x86_feature_detected!("lzcnt")),
+        ("movbe", std::arch::is_x86_feature_detected!("movbe")),
+        ("f16c", std::arch::is_x86_feature_detected!("f16c")),
+        ("fma", std::arch::is_x86_feature_detected!("fma")),
+    ];
+    #[cfg(not(target_arch = "x86_64"))]
+    let asked: [(&str, bool); 0] = [];
+    let missing = asked.into_iter().filter(|(_, there)| !there);
+    missing.map(|(name, _)| name).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

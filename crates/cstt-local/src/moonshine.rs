@@ -705,6 +705,7 @@ impl MoonshineSession {
                 text: vocab.text(&ids),
                 language: Some(self.language.clone()),
                 tokens,
+                ..Transcript::default()
             },
             probs,
         ))

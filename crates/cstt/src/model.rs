@@ -14,6 +14,16 @@ pub struct Token {
     pub logprob: f32,
 }
 
+/// One word and when it was said.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Word {
+    /// With the punctuation that belongs to it.
+    pub text: String,
+    /// Milliseconds from the start of the audio.
+    pub start_ms: u64,
+    pub end_ms: u64,
+}
+
 /// What a model heard in one stretch of audio.
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Transcript {
@@ -21,6 +31,10 @@ pub struct Transcript {
     /// ISO 639-1 code of the language the text is in, when known.
     pub language: Option<String>,
     pub tokens: Vec<Token>,
+    /// Every word with its time, in order; empty when the model gives no times.
+    pub words: Vec<Word>,
+    /// The model gave up on a part of the audio, so the text has a hole.
+    pub incomplete: bool,
 }
 
 impl Transcript {
@@ -28,7 +42,7 @@ impl Transcript {
         Transcript {
             text: text.into(),
             language: language.map(str::to_string),
-            tokens: Vec::new(),
+            ..Transcript::default()
         }
     }
 

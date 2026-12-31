@@ -36,6 +36,7 @@ repository. Their names are their own. `chws` is the base; `cmbd`, `cstt`,
 | `cmbd-conformance` | the suite every `cmbd` back end passes; its tests run the real model | no: fetches ONNX Runtime (WebGPU build) |
 | [`cstt`](docs/cstt/README.md) | speech to text: interface, voice activity, spoken commands, resampling | yes |
 | `cstt-local` | `cstt` models (Moonshine, Whisper, Silero) on ONNX Runtime | no: fetches ONNX Runtime |
+| [`cstt-gguf`](crates/cstt-gguf/README.md) | whole recordings to text, on transcribe.cpp, and the program `cstt` | no: compiles transcribe.cpp |
 | `cstt-mic` | the default microphone for `cstt` | no: needs the ALSA headers on Linux |
 | `cstt-eval` | measurement tool, not shipped | no: ONNX Runtime and the ALSA headers |
 | [`ctts`](docs/ctts/README.md) | text to speech: interface, English and German text normalisation, streaming, WAV | yes |
@@ -96,6 +97,13 @@ providers are features (`webgpu`, `cuda`, `openvino`, ...), see
 the explicit call `LocalEmbedder::download(dir, Variant::Q4, threads)`;
 `from_dir` only opens what is there. `cmbd` alone and `cmbd-cloudflare` need no
 ONNX Runtime.
+
+**Recordings (`cstt-gguf`).** The program `cstt` writes down a talk or a film of
+any length, on the graphics card or the processor; it is a release of its own.
+
+```sh
+cstt --model cohere-transcribe-2.0-q8 --fetch --language de --to vtt talk.mp3 > talk.vtt
+```
 
 **Threads.** `--threads N` of `cdcs`, `Options::threads` of `cdcs` and
 `cmbd-local`, and the `threads` argument of `LocalEmbedder` set the CPU threads
@@ -202,15 +210,17 @@ is started by hand only (`.ci/ccid.toml` says why).
 
 ## Release
 
-Two programs, each with its own tag, built as static x86_64 Linux binaries
-(`cdcs` also for Windows x86-64) by
-`.ci/cair-release-build.sh` under cidr's release flow (`.ci/release.toml`):
+Three programs, each with its own tag, built under cidr's release flow
+(`.ci/release.toml`): `cair` and `cdcs` as static x86_64 Linux binaries (`cdcs`
+also for Windows x86-64) by `.ci/cair-release-build.sh`, `cstt` by
+`.ci/cstt-release-build.sh`:
 
 | File | Tag | Runs on |
 |---|---|---|
 | `cair-v<version>-x86_64-unknown-linux-musl` | `cair-v<version>` | any x86-64 processor |
 | `cdcs-v<version>-x86_64-unknown-linux-musl` | `cdcs-v<version>` | x86-64-v3 (AVX2) and later; see [docs/BUILDS.md](docs/BUILDS.md) |
 | `cdcs-v<version>-x86_64-pc-windows-gnullvm.exe` | `cdcs-v<version>` | Windows, x86-64-v3; not yet tried with a model, see [docs/BUILDS.md](docs/BUILDS.md) |
+| `cstt-v<version>-x86_64-unknown-linux-gnu` | `cstt-v<version>` | x86-64-v3, with glibc 2.39 or later and the Vulkan loader; see [docs/BUILDS.md](docs/BUILDS.md) |
 
 ## Licence
 

@@ -1,4 +1,4 @@
-# Third-party material of the speech packages and of the released cdcs
+# Third-party material of the speech packages and of the released cdcs and cstt
 
 `ctts`, `ctts-local` and `ctts-lab` are `LGPL-3.0-only WITH LGPL-3.0-linking-exception` (see
 `LICENSE`). This file lists what else they carry in the repository or fetch, with the licence identifiers their sources state.
@@ -40,5 +40,18 @@ KittenTTS nano (Apache-2.0), Paradee (Apache-2.0), all through `espeak-rs`
 | libstdc++, libgomp, libgcc (GCC), Linux file | GPL-3.0 with the GCC Runtime Library Exception |
 | libc++, libunwind, compiler-rt (LLVM), Windows file | Apache-2.0 WITH LLVM-exception |
 | mingw-w64 runtime, Windows file | ZPL-2.1 and public domain parts |
+
+## Compiled into the released `cstt` binary
+
+| What | Licence |
+|---|---|
+| transcribe.cpp (through `transcribe-cpp`) | MIT |
+| ggml, which it brings along | MIT |
+| miniz and Silero VAD, which it brings along | MIT |
+
+Their licences word for word: `cstt --licences`
+(`crates/cstt-gguf/LICENCES-THIRD-PARTY.txt`). The model it fetches when asked to
+is CohereLabs' Transcribe 2.0 (Apache-2.0), in the GGUF form of
+`crates/cstt-gguf/src/lib.rs`, which names its source and revision.
 
 The Rust dependencies are those of `Cargo.lock` (see `deny.toml`).

@@ -77,28 +77,11 @@ fn print(text: &str) -> Result<bool, String> {
 }
 
 /// The release compiles llama.cpp for x86-64-v3 and sets `CDCS_CPU_LEVEL` to
-/// say so. Refuse an older processor here, before any of that code runs,
-/// instead of dying on an illegal instruction. The Rust code itself is built
-/// for any x86-64 processor.
+/// say so. Refuse an older processor here, before any of that code runs. The
+/// Rust code itself is built for any x86-64 processor.
 fn check_processor() -> Result<(), String> {
-    #[cfg(target_arch = "x86_64")]
     if option_env!("CDCS_CPU_LEVEL") == Some("x86-64-v3") {
-        let missing: Vec<&str> = [
-            ("sse4.2", std::arch::is_x86_feature_detected!("sse4.2")),
-            ("popcnt", std::arch::is_x86_feature_detected!("popcnt")),
-            ("avx", std::arch::is_x86_feature_detected!("avx")),
-            ("avx2", std::arch::is_x86_feature_detected!("avx2")),
-            ("bmi1", std::arch::is_x86_feature_detected!("bmi1")),
-            ("bmi2", std::arch::is_x86_feature_detected!("bmi2")),
-            ("lzcnt", std::arch::is_x86_feature_detected!("lzcnt")),
-            ("movbe", std::arch::is_x86_feature_detected!("movbe")),
-            ("f16c", std::arch::is_x86_feature_detected!("f16c")),
-            ("fma", std::arch::is_x86_feature_detected!("fma")),
-        ]
-        .into_iter()
-        .filter(|(_, there)| !there)
-        .map(|(name, _)| name)
-        .collect();
+        let missing = chws::probe::lacks_x86_64_v3();
         if !missing.is_empty() {
             return Err(format!(
                 "this processor is too old: this build needs x86-64-v3, and it lacks {}",

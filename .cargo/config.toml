@@ -7,7 +7,13 @@
 # `N_PATH_HOME` is the library's own override of that size. The per-target
 # `CFLAGS_<target>` variable is the one the cc and cmake crates read before the
 # generic `CFLAGS`, so a developer's own `CFLAGS` cannot drop it.
+#
+# aws-lc-sys links the AWS-LC of the system where it finds one (Arch ships it),
+# and a program made there does not start where it is missing. `0` compiles the
+# copy it brings along. It stands here and not in the release scripts because a
+# sandbox around cargo may keep `AWS_*` from it, taking it for a credential.
 [env]
+AWS_LC_SYS_USE_SYSTEM = "0"
 CFLAGS_x86_64_unknown_linux_gnu = "-DN_PATH_HOME=1024"
 CFLAGS_aarch64_unknown_linux_gnu = "-DN_PATH_HOME=1024"
 CFLAGS_x86_64_apple_darwin = "-DN_PATH_HOME=1024"

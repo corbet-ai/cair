@@ -12,6 +12,7 @@ Licensed under `LGPL-3.0-only WITH LGPL-3.0-linking-exception`; see `../../LICEN
 | --- | --- |
 | `crates/cstt` | The interface and everything model free: `Listener` (audio in, events out), voice activity segmentation, `CommandSet` matching, resampling, `SpeechModel`/`Vad` traits, fakes for tests. No runtime dependency; builds for `wasm32-unknown-unknown`. |
 | `crates/cstt-local` | The model drivers on the common layer `chws` (device selection, the model store) and its ONNX back end `cnnx`: `auto`, `gpu`, `npu`, `cpu` or a named accelerator, canary check, step-by-step fallback to the CPU. Moonshine Tiny Streaming (English, German), Whisper Tiny, Silero VAD. Model download on request, by checksum. |
+| [`crates/cstt-gguf`](../../crates/cstt-gguf/README.md) | Whole recordings, with the time of every word: Cohere Transcribe on transcribe.cpp, and the program `cstt`. |
 | `crates/cstt-mic` | Optional: the default microphone natively (`cpal`) feeding a `Listener`. |
 | `crates/cstt-eval` | The measurement tool and the page generator (not for applications). |
 | `SURVEY.md` | The candidate models, one table and one paragraph each. |

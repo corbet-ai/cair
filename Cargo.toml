@@ -18,7 +18,8 @@ members = ["crates/*"]
 # native code beyond the TLS of `cair` and no download at build time. The others
 # fetch ONNX Runtime (`cnnx`, `cmbd-local`, `cmbd-conformance`, `cstt-local`,
 # `cstt-eval`, `ctts-local`, `ctts-lab`), need the ALSA headers (`cstt-mic`,
-# `cstt-eval`) or compile espeak-ng (`ctts-lab`); name them with `-p`.
+# `cstt-eval`) or compile espeak-ng (`ctts-lab`) or transcribe.cpp
+# (`cstt-gguf`); name them with `-p`.
 default-members = [
   ".",
   "crates/cdcs",

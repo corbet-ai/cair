@@ -73,5 +73,8 @@ fi
 # source (cmake, a C++ compiler, libclang; all in .ci/check-shell.nix).
 cargo clippy --locked -p cdcs --features onnx,gguf --all-targets -- -D warnings
 cargo test --locked -p cdcs --features onnx,gguf
+# The program of cstt-gguf (transcribe.cpp, processor only: no runner has the shader compiler). No model is run.
+cargo clippy --locked -p cstt-gguf --features download --all-targets -- -D warnings
+cargo test --locked -p cstt-gguf --features download
 cargo clippy --locked -p cggf --features llama --all-targets -- -D warnings
 cargo test --locked -p cggf --features llama

@@ -397,6 +397,7 @@ impl CsttSession for WhisperSession {
                 text: text.trim().to_string(),
                 language: Some(lang),
                 tokens,
+                ..Transcript::default()
             })
         };
         run().map_err(Error::Model)

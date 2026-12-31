@@ -32,13 +32,15 @@ pub mod commands;
 pub mod fake;
 pub mod listener;
 pub mod model;
+pub mod page;
 pub mod text;
 pub mod vad;
 
 pub use audio::{Resampler, SAMPLE_RATE};
 pub use commands::{Command, CommandMatch, CommandSet, MatchOptions, MatchSource};
 pub use listener::{CommandMode, Event, Listener, ListenerOptions};
-pub use model::{Session, SpeechModel, Token, Transcript};
+pub use model::{Session, SpeechModel, Token, Transcript, Word};
+pub use page::{Cue, cues, paragraphs, web_vtt};
 pub use vad::{EnergyVad, Segmenter, SegmenterOptions, Vad};
 
 use std::fmt;

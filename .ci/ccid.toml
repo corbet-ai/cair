@@ -60,7 +60,8 @@ environment = { CARGO_HTTP_USER_AGENT = "dependency-ci" }
 
 # The releases of this repository are cut by cidr's release flow (.ci/release.toml; forge release only, no registry), one
 # [[program]] each, built only when a release is dispatched: the static x86_64 Linux binaries of cair and of cdcs (with
-# llama.cpp, for x86-64-v3); promotion adds SHA256SUMS. The tags are cair-v<version> and cdcs-v<version>.
+# llama.cpp, for x86-64-v3), and the dynamic one of cstt (transcribe.cpp with Vulkan); promotion adds SHA256SUMS. The tags are
+# cair-v<version>, cdcs-v<version> and cstt-v<version>.
 [checks.cair-release-build]
 kind = "commands"
 commands = [["bash", ".ci/cair-release-build.sh"]]
@@ -70,6 +71,11 @@ cache = false
 [checks.cdcs-release-build]
 kind = "commands"
 commands = [["bash", ".ci/cair-release-build.sh"]]
+cache = false
+
+[checks.cstt-release-build]
+kind = "commands"
+commands = [["bash", ".ci/cstt-release-build.sh"]]
 cache = false
 
 [publish]

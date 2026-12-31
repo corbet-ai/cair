@@ -1,0 +1,37 @@
+[package]
+name = "cstt-gguf"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "cstt backend: whole recordings to text with the time of every word, by transcribe.cpp (GGUF), and the command `cstt`"
+repository.workspace = true
+publish.workspace = true
+
+[features]
+default = []
+# The graphics card, through Vulkan. The build then needs `glslc` and the
+# headers of Vulkan and SPIR-V, and the program needs `libvulkan` to start.
+vulkan = ["transcribe-cpp/vulkan"]
+# Fetching model files over the network (`chws::Store::fetch`).
+download = ["chws/download"]
+
+[dependencies]
+chws.workspace = true
+cstt.workspace = true
+log = "0.4"
+serde_json.workspace = true
+# Compiles transcribe.cpp from its own source: cmake and a C++ compiler. Its
+# ggml and the one of llama.cpp (`cggf`) are two versions of the same symbols:
+# never link both into one program.
+transcribe-cpp = { version = "0.6.0", default-features = false }
+
+[[bin]]
+name = "cstt"
+required-features = ["download"]
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
