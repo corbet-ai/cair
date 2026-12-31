@@ -27,7 +27,7 @@ cd "$work"
 export CARGO_TARGET_DIR="$work/target"
 # The same commit gives the same bytes on any machine: no cache, no wrapper, no increments, no flags from outside.
 export RUSTC_WRAPPER='' RUSTC_WORKSPACE_WRAPPER='' CARGO_BUILD_RUSTC_WRAPPER='' CARGO_BUILD_RUSTC_WORKSPACE_WRAPPER='' CARGO_INCREMENTAL=0
-unset RUSTFLAGS CARGO_ENCODED_RUSTFLAGS CMAKE_ARGS TRANSCRIBE_DIR
+unset RUSTFLAGS CARGO_ENCODED_RUSTFLAGS TRANSCRIBE_DIR
 # The sources first: only then does every directory exist whose path is mapped below.
 cargo fetch --locked --target "$target"
 package_id=$(cargo pkgid --locked -p cstt-gguf)
@@ -62,6 +62,11 @@ if [ -n "${HOME-}" ]; then
   done
 fi
 
+# The shell of the checks (.ci/check-shell.nix) puts its own libraries into whatever is compiled and linked in it: search paths of
+# the linker, of the compiler, of cmake. They made a program that looks for its libraries in the store of the build machine. All of it
+# goes, not only what is known today, and here: the calls of `nix` above need some of it.
+unset "${!NIX_@}" "${!CMAKE_@}" "${!LD_@}" "${!PKG_CONFIG_@}" LIBRARY_PATH CPATH C_INCLUDE_PATH CPLUS_INCLUDE_PATH
+unset CC CXX AR NM RANLIB CFLAGS CXXFLAGS LDFLAGS
 export PATH="$cmake/bin:$make/bin:$PATH"
 export CC_x86_64_unknown_linux_gnu="$cc/bin/gcc" CXX_x86_64_unknown_linux_gnu="$cc/bin/g++"
 export CFLAGS_x86_64_unknown_linux_gnu="-ffile-prefix-map=$work=/src -ffile-prefix-map=$cargo_home=/cargo"
@@ -70,13 +75,16 @@ export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER="$cc/bin/gcc"
 # The compiler of nixpkgs makes programs that start with the loader and the libraries of its own store: here with those of the system.
 export NIX_DONT_SET_RPATH_x86_64_unknown_linux_gnu=1
 export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS="-C strip=symbols -C link-arg=-Wl,--dynamic-linker=/lib64/ld-linux-x86-64.so.2 -L native=$vulkan/lib ${remap[*]}"
-export TRANSCRIBE_CMAKE_ARGS="-DGGML_NATIVE=OFF -DGGML_SSE42=ON -DGGML_AVX=ON -DGGML_AVX2=ON -DGGML_BMI2=ON -DGGML_FMA=ON -DGGML_F16C=ON -DGGML_AVX512=OFF"
+export TRANSCRIBE_CMAKE_ARGS="-DGGML_CCACHE=OFF -DGGML_NATIVE=OFF -DGGML_SSE42=ON -DGGML_AVX=ON -DGGML_AVX2=ON -DGGML_BMI2=ON -DGGML_FMA=ON -DGGML_F16C=ON -DGGML_AVX512=OFF"
 TRANSCRIBE_CMAKE_ARGS+=" -DVulkan_INCLUDE_DIR=$vulkan_headers/include -DVulkan_LIBRARY=$vulkan/lib/libvulkan.so -DVulkan_GLSLC_EXECUTABLE=$glslc"
 TRANSCRIBE_CMAKE_ARGS+=" -DCMAKE_PREFIX_PATH=$spirv_headers;$vulkan_headers"
 export CSTT_CPU_LEVEL=x86-64-v3
 
 rustc -vV >&2
-cargo build --locked --release -p cstt-gguf --bin cstt --features download,vulkan --target "$target"
+# The engine makes a program for its own build and starts it (vulkan-shaders-gen): its C++ library is found here. A path that is only
+# named for starting programs leaves nothing in the file.
+cxx_library=$(dirname "$("$cc/bin/g++" -print-file-name=libstdc++.so.6)")
+LD_LIBRARY_PATH=$cxx_library cargo build --locked --release -p cstt-gguf --bin cstt --features download,vulkan --target "$target"
 
 out="$CIDR_RELEASE_DIR/cstt-v${CIDR_RELEASE_VERSION}-$target"
 mkdir -p "$CIDR_RELEASE_DIR"
@@ -96,7 +104,7 @@ if grep -a -q -F "${private[@]}" "$out"; then echo "a build path is left in cstt
 
 # Started with the libraries it was built against: this machine need not have any. It names its version, and a model that is not
 # there is refused with a line and exit code 2; nothing is fetched.
-libraries=$(cat "$cc/nix-support/orig-libc")/lib:$(dirname "$("$cc/bin/g++" -print-file-name=libstdc++.so.6)"):$vulkan/lib
+libraries=$(cat "$cc/nix-support/orig-libc")/lib:$cxx_library:$vulkan/lib
 start=("$(cat "$cc/nix-support/orig-libc")/lib/ld-linux-x86-64.so.2" --library-path "$libraries" "$out")
 said=$(env -i "${start[@]}" --version)
 [ "$said" = "cstt $CIDR_RELEASE_VERSION" ] || { echo "cstt --version says $said, not $CIDR_RELEASE_VERSION" >&2; exit 1; }
